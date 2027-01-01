@@ -106,6 +106,18 @@ export const EN_MESSAGES = {
   hintRow: "select row",
   hintView: "switch view",
   hintGuide: "guide",
+  ovEyebrow: "NYM MIXNET PRIVACY FIREWALL FOR BNB CHAIN AI AGENTS",
+  ovTitle: "Stop stranger AI agents from learning your real IP.",
+  ovBody: "Private RPCs only hide chain queries. The moment your wallet or agent loads a stranger's metadata, avatar, or A2A endpoint, their server logs your IP. NullContact routes every step through Nym Mixnet right in your browser.",
+  ovCtaLive: "Run live proof (Nym)",
+  ovCtaReplay: "3s instant preview",
+  ovHide: "Hide intro",
+  ovBadLabel: "Without NullContact (Direct / Private RPC only)",
+  ovBadPath: "Your Wallet -> Stranger Agent Server",
+  ovBadResult: "Real IP logged + /pixel.png HIT",
+  ovGoodLabel: "With NullContact (In-Browser Nym v3 Mixnet)",
+  ovGoodPath: "Your Wallet -> Nym 3-Hop Mixnet -> Stranger Server",
+  ovGoodResult: "Nym Exit IP only + 0 tracker hits",
 } as const;
 
 export type MessageKey = keyof typeof EN_MESSAGES;
@@ -217,6 +229,18 @@ const ZH_MESSAGES: Messages = {
   hintRow: "\u5207\u6362\u884c",
   hintView: "\u5207\u6362\u89c6\u56fe",
   hintGuide: "\u5f15\u5bfc",
+  ovEyebrow: "BNB \u94fe\u4e0a AI AGENT \u7684 NYM \u6df7\u5408\u7f51\u9690\u79c1\u9632\u706b\u5899",
+  ovTitle: "\u9632\u6b62\u964c\u751f\u94fe\u4e0a AI Agent \u5077\u8d70\u4f60\u7684\u771f\u5b9e IP\u3002",
+  ovBody: "\u79c1\u6709 RPC \u53ea\u80fd\u85cf\u94fe\u4e0a\u67e5\u8be2\u3002\u53ea\u8981\u4f60\u7684\u94b1\u5305\u6216\u673a\u5668\u4eba\u53bb\u8bfb\u964c\u751f Agent \u7684\u8d44\u6599\u3001\u5934\u50cf\u6216\u8c03\u63a5\u53e3\uff0c\u5bf9\u65b9\u670d\u52a1\u5668\u7acb\u523b\u62ff\u5230\u4f60\u7684\u771f\u5b9e IP\u3002NullContact \u5728\u6d4f\u89c8\u5668\u91cc\u628a\u5168\u94fe\u8def\u6536\u8fdb Nym \u6df7\u5408\u7f51\uff0c\u514d\u88c5\u5ba2\u6237\u7aef\u30010 \u8ffd\u8e2a\u3002",
+  ovCtaLive: "\u7acb\u5373\u8dd1\u771f\u5b9e Nym \u5bf9\u6bd4",
+  ovCtaReplay: "3 \u79d2\u5feb\u901f\u9884\u89c8",
+  ovHide: "\u6536\u8d77\u7b80\u4ecb",
+  ovBadLabel: "\u4e0d\u7528 NullContact\uff08\u76f4\u8fde / \u4ec5\u79c1\u6709 RPC\uff09",
+  ovBadPath: "\u4f60\u7684\u94b1\u5305 -> \u964c\u751f Agent \u670d\u52a1\u5668",
+  ovBadResult: "\u771f\u5b9e IP \u88ab\u6293 + \u547d\u4e2d\u8ffd\u8e2a\u56fe",
+  ovGoodLabel: "\u7528 NullContact\uff08\u6d4f\u89c8\u5668\u5185\u7f6e Nym v3 \u6df7\u5408\u7f51\uff09",
+  ovGoodPath: "\u4f60\u7684\u94b1\u5305 -> Nym \u4e09\u8df3\u6df7\u5408\u7f51 -> \u964c\u751f\u670d\u52a1\u5668",
+  ovGoodResult: "\u4ec5\u89c1 Nym \u51fa\u53e3 IP + 0 \u8ffd\u8e2a\u547d\u4e2d",
 };
 
 export function getMessages(lang: Lang): Messages {

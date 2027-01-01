@@ -8,9 +8,9 @@
 
 # NullContact
 
-NullContact is an open-source first-contact privacy firewall and TypeScript transport for BNB Chain ERC-8004 agents over the Nym Mixnet.
+**In plain English:** NullContact is a browser-native Nym Mixnet privacy firewall for BNB Chain AI agents. When your wallet or agent inspects an unfamiliar onchain agent, NullContact hides your real IP behind the Nym Mixnet and blocks hidden tracking pixels before they ever leave your browser -- zero local daemon or VPN app required.
 
-Private RPC endpoints do not protect operators during first contact: anyone can register an ERC-8004 agent whose `agentURI`, avatar tracking pixel, or A2A endpoint points to a server they control and log every visitor's IP directly. NullContact routes the full 4-step lifecycle (`Discover -> Inspect -> Interact -> Manage`) through one fail-closed Nym v3 `smolmix-wasm` policy layer in the browser (zero local daemon) or Node 22+, neutralizing tracking pixels pre-egress, signing locally without MetaMask RPC leaks, and recovering safely from mixnet timeouts.
+**Why private RPCs are not enough:** Under BNB Chain's ERC-8004 standard, anyone can register an agent whose `agentURI`, avatar image, or A2A endpoint points to their own server and log every visitor's IP directly. NullContact routes the full 4-step lifecycle (`Discover -> Inspect -> Interact -> Manage`) through one fail-closed Nym v3 `smolmix-wasm` policy layer in the browser or Node 22+, neutralizing tracking pixels pre-egress, signing locally without MetaMask RPC leaks, and recovering safely from mixnet timeouts.
 
 - **Live HTTPS Web Console (zero install, includes `Guide [G]` and `EN | ZH` toggle):** https://nullcontact.lionmanlabs.top/
 - **Live Honeypot Agent Server (BSC Testnet ERC-8004 `#3535`):** https://honeypot.lionmanlabs.top/agent-card.json

@@ -5,6 +5,7 @@ import { EgressWaterfall } from './components/EgressWaterfall.js';
 import { ForensicInspector } from './components/ForensicInspector.js';
 import { HostileServerHero } from './components/HostileServerHero.js';
 import { Icon, IconSprite } from './components/Icons.js';
+import { ProductOverview } from './components/ProductOverview.js';
 import { QuickGuide } from './components/QuickGuide.js';
 import { TopBar } from './components/TopBar.js';
 import { NullContactController } from './engine/controller.js';
@@ -37,7 +38,30 @@ export function App() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [lang, setLang] = useState<Lang>(detectInitialLang);
   const [guideOpen, setGuideOpen] = useState<boolean>(false);
+  const [showOverview, setShowOverview] = useState<boolean>(true);
   const t = useMemo(() => getMessages(lang), [lang]);
+
+  const handleRunLiveFromOverview = () => {
+    setShowOverview(false);
+    controller.setView('console');
+    void (async () => {
+      if (snap.mode !== 'LIVE_NYM') {
+        await controller.setMode('LIVE_NYM');
+      }
+      await controller.runFullDemo();
+    })();
+  };
+
+  const handleRunQuickPreview = () => {
+    setShowOverview(false);
+    controller.setView('console');
+    void (async () => {
+      if (snap.mode !== 'OFFLINE_REPLAY') {
+        await controller.setMode('OFFLINE_REPLAY');
+      }
+      await controller.runFullDemo();
+    })();
+  };
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -128,6 +152,17 @@ export function App() {
         {guideOpen && (
           <div className="guide-shell">
             <QuickGuide t={t} open={guideOpen} onClose={() => setGuideOpen(false)} />
+          </div>
+        )}
+        {snap.view === 'console' && showOverview && (
+          <div className="guide-shell">
+            <ProductOverview
+              t={t}
+              busy={Boolean(snap.busy)}
+              onRunLive={handleRunLiveFromOverview}
+              onRunQuickPreview={handleRunQuickPreview}
+              onDismiss={() => setShowOverview(false)}
+            />
           </div>
         )}
         {snap.view === 'console' ? (
