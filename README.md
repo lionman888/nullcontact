@@ -8,11 +8,15 @@
 
 # NullContact
 
-Private RPC endpoints do not protect BNB Chain ERC-8004 operators during first contact: anyone can register an agent whose `agentURI`, avatar/tracking pixel, or A2A endpoint points to a stranger-controlled server that logs the resolver's IP directly. NullContact closes that gap by routing the full 4-step ERC-8004 lifecycle (`Discover -> Inspect -> Interact -> Manage`) through one fail-closed Nym Mixnet policy layer with pre-egress pixel neutralization, local signing, and recoverable transaction state machines.
+NullContact is an open-source first-contact privacy firewall and TypeScript transport for BNB Chain ERC-8004 agents over the Nym Mixnet.
 
-- **Live HTTPS Web Console:** https://nullcontact.lionmanlabs.top/
+Private RPC endpoints do not protect operators during first contact: anyone can register an ERC-8004 agent whose `agentURI`, avatar tracking pixel, or A2A endpoint points to a server they control and log every visitor's IP directly. NullContact routes the full 4-step lifecycle (`Discover -> Inspect -> Interact -> Manage`) through one fail-closed Nym v3 `smolmix-wasm` policy layer in the browser (zero local daemon) or Node 22+, neutralizing tracking pixels pre-egress, signing locally without MetaMask RPC leaks, and recovering safely from mixnet timeouts.
+
+- **Live HTTPS Web Console (zero install, includes `Guide [G]` and `EN | ZH` toggle):** https://nullcontact.lionmanlabs.top/
 - **Live Honeypot Agent Server (BSC Testnet ERC-8004 `#3535`):** https://honeypot.lionmanlabs.top/agent-card.json
 - **Reproducible 20-Sample Routing Report:** [ROUTING-REPORT.md](ROUTING-REPORT.md) | [reports/proof.json](reports/proof.json)
+
+![NullContact Live Obsidian Console: Direct Baseline vs Nym Mixnet Proof](assets/nullcontact-console-live.png)
 
 ## Architecture
 
