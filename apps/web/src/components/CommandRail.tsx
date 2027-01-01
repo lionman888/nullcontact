@@ -1,3 +1,4 @@
+import type { Messages } from '../i18n/messages.js';
 import type { ConsoleSnapshot, InspectorTab, StepId } from '../types.js';
 
 function clock(ms: number): string {
@@ -6,40 +7,35 @@ function clock(ms: number): string {
 
 interface CommandRailProps {
   snap: ConsoleSnapshot;
+  t: Messages;
   onRunStep: (step: StepId) => void;
   onToggleTimeout: (checked: boolean) => void;
   onOpenOutcome: (tab: InspectorTab, rowId?: string) => void;
 }
 
-const STEP_META: Array<{
-  id: StepId;
-  keyNum: string;
-  title: string;
-  desc: string;
-}> = [
-  { id: 'discover', keyNum: '1', title: '1 Discover', desc: 'Read registry, fetch card' },
-  { id: 'a2a', keyNum: '2', title: '2 Call', desc: 'POST /a2a through Nym' },
-  { id: 'sign', keyNum: '3', title: '3 Sign', desc: 'Local key, no wallet RPC' },
-  { id: 'bypass', keyNum: '4', title: '4 Bypass', desc: 'Four probes, all must fail' },
-  { id: 'kill', keyNum: '5', title: '5 Kill', desc: 'Drop tunnel, then rotate' },
-];
-
-export function CommandRail({ snap, onRunStep, onToggleTimeout, onOpenOutcome }: CommandRailProps) {
+export function CommandRail({ snap, t, onRunStep, onToggleTimeout, onOpenOutcome }: CommandRailProps) {
   const locked = Boolean(snap.busy);
   const outcome = snap.outcome;
+  const steps: Array<{ id: StepId; keyNum: string; title: string; desc: string }> = [
+    { id: 'discover', keyNum: '1', title: t.step1Title, desc: t.step1Desc },
+    { id: 'a2a', keyNum: '2', title: t.step2Title, desc: t.step2Desc },
+    { id: 'sign', keyNum: '3', title: t.step3Title, desc: t.step3Desc },
+    { id: 'bypass', keyNum: '4', title: t.step4Title, desc: t.step4Desc },
+    { id: 'kill', keyNum: '5', title: t.step5Title, desc: t.step5Desc },
+  ];
 
   return (
     <section className={'panel rail' + (locked ? ' busy' : '')} id="rail" aria-label="Workflow steps and adversarial drills">
-      {STEP_META.map((step) => {
+      {steps.map((step) => {
         const info = snap.stepInfo[step.id];
         const running = Boolean(info?.running);
         const stateText = running
-          ? 'Running'
+          ? t.stateRunning
           : info?.error
-            ? 'Stopped'
+            ? t.stateStopped
             : info?.at && info.ms !== undefined
               ? `Done ${clock(info.at)}, ${(info.ms / 1000).toFixed(1)} s`
-              : 'Ready';
+              : t.stateReady;
 
         return (
           <div
@@ -66,7 +62,7 @@ export function CommandRail({ snap, onRunStep, onToggleTimeout, onOpenOutcome }:
                   disabled={snap.busy === 'sign'}
                   onChange={(e) => onToggleTimeout(e.target.checked)}
                 />
-                Simulate timeout
+                {t.simTimeout}
               </label>
             )}
             <div className="step-foot">
@@ -95,9 +91,9 @@ export function CommandRail({ snap, onRunStep, onToggleTimeout, onOpenOutcome }:
         ) : (
           <>
             <span className="badge UNVERIFIED">READY</span>
-            <b>Awaiting first contact</b>
+            <b>{t.awaitingFirstContact}</b>
             <span className="mono">
-              Press 1 or D to query BSC Testnet ERC-8004 Agent #{snap.agentId} over Nym.
+              {t.awaitingHint.replace('{id}', snap.agentId)}
             </span>
           </>
         )}

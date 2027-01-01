@@ -6,11 +6,13 @@ import {
   exportMarkdownReport,
   type ProbeResultStatus,
 } from '../engine/reportExport.js';
+import type { Messages } from '../i18n/messages.js';
 import type { ConsoleSnapshot } from '../types.js';
 import { Icon } from './Icons.js';
 
 interface AuditReportViewProps {
   snap: ConsoleSnapshot;
+  t: Messages;
   onRedact: (checked: boolean) => void;
   onToast: (msg: string) => void;
 }
@@ -23,7 +25,7 @@ function probeBadgeClass(status: ProbeResultStatus): string {
   return 'UNVERIFIED';
 }
 
-export function AuditReportView({ snap, onRedact, onToast }: AuditReportViewProps) {
+export function AuditReportView({ snap, t, onRedact, onToast }: AuditReportViewProps) {
   const generatedAtIso = useMemo(() => new Date().toISOString(), [snap.events.length, snap.mode, snap.redact]);
   const r = useMemo(() => buildReportPayload(snap, generatedAtIso), [snap, generatedAtIso]);
   const isLive = snap.mode === 'LIVE_NYM';
@@ -50,25 +52,25 @@ export function AuditReportView({ snap, onRedact, onToast }: AuditReportViewProp
   return (
     <div className="report" id="view-report" role="tabpanel" aria-labelledby="tab-report">
       <nav className="toc" aria-label="Report sections">
-        <a href="#proof-a">Flow inventory</a>
-        <a href="#proof-b">Source IP comparison</a>
-        <a href="#proof-c">Bypass matrix</a>
-        <a href="#proof-d">Latency benchmarks</a>
-        <a href="#proof-e">Threat model</a>
+        <a href="#proof-a">{t.repTocA}</a>
+        <a href="#proof-b">{t.repTocB}</a>
+        <a href="#proof-c">{t.repTocC}</a>
+        <a href="#proof-d">{t.repTocD}</a>
+        <a href="#proof-e">{t.repTocE}</a>
       </nav>
 
       <div>
         <div className="rep-head">
           <div>
-            <h2>NullContact Routing Report</h2>
-            <p>Private First-Contact Discovery &amp; Interaction for BNB Chain ERC-8004 Agents over Nym Mixnet</p>
+            <h2>{t.repTitle}</h2>
+            <p>{t.repSub}</p>
           </div>
           <div className="rep-actions">
             <button type="button" className="btn primary" id="btn-md" onClick={() => downloadFile('md')}>
-              <Icon name="down" /><span>Export Markdown Report</span>
+              <Icon name="down" /><span>{t.repExportMd}</span>
             </button>
             <button type="button" className="btn" id="btn-json" onClick={() => downloadFile('json')}>
-              <Icon name="down" /><span>Export JSON Proof</span>
+              <Icon name="down" /><span>{t.repExportJson}</span>
             </button>
             <label className="toggle">
               <input
@@ -77,7 +79,7 @@ export function AuditReportView({ snap, onRedact, onToast }: AuditReportViewProp
                 checked={snap.redact}
                 onChange={(e) => onRedact(e.target.checked)}
               />
-              Redact operator IP everywhere
+              {t.repRedact}
             </label>
           </div>
         </div>
@@ -88,14 +90,14 @@ export function AuditReportView({ snap, onRedact, onToast }: AuditReportViewProp
         </p>
 
         <dl className="kpis">
-          <div><dt>Total requests</dt><dd>{r.totalRequests.toLocaleString('en-US')}</dd><p>this console session</p></div>
-          <div><dt>Mixnet routed</dt><dd>{r.routedCount.toLocaleString('en-US')}</dd><p>backed by session echo</p></div>
+          <div><dt>{t.repKpiTotal}</dt><dd>{r.totalRequests.toLocaleString('en-US')}</dd><p>{t.repKpiTotalSub}</p></div>
+          <div><dt>{t.repKpiRouted}</dt><dd>{r.routedCount.toLocaleString('en-US')}</dd><p>{t.repKpiRoutedSub}</p></div>
           <div>
-            <dt>Bypass probes</dt>
+            <dt>{t.repKpiBypass}</dt>
             <dd>{r.bypassProbesPassed}/{r.bypassProbesTotal}</dd>
             <p>{r.bypassProbesPassed} runtime blocked, {r.bypassProbesLintEnforced} lint-enforced</p>
           </div>
-          <div><dt>Clearnet exceptions</dt><dd>{r.clearnetExceptionCount}</dd><p>all documented below</p></div>
+          <div><dt>{t.repKpiClearnet}</dt><dd>{r.clearnetExceptionCount}</dd><p>{t.repKpiClearnetSub}</p></div>
         </dl>
 
         <p className="meta">

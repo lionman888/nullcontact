@@ -1,4 +1,5 @@
 import type { RequestVerdict } from '@nullcontact/shared';
+import type { Messages } from '../i18n/messages.js';
 import type { ConsoleSnapshot, UiFlowEvent } from '../types.js';
 
 const VERDICTS: Array<'ALL' | RequestVerdict> = ['ALL', 'ROUTED', 'BLOCKED', 'CLEARNET', 'UNVERIFIED'];
@@ -29,12 +30,13 @@ function formatRequestCell(e: UiFlowEvent): { primary: string; host: string } {
 
 interface EgressWaterfallProps {
   snap: ConsoleSnapshot;
+  t: Messages;
   nowMs: number;
   onFilter: (filter: 'ALL' | RequestVerdict) => void;
   onSelect: (id: string) => void;
 }
 
-export function EgressWaterfall({ snap, nowMs, onFilter, onSelect }: EgressWaterfallProps) {
+export function EgressWaterfall({ snap, t, nowMs, onFilter, onSelect }: EgressWaterfallProps) {
   const visible = snap.events
     .filter((e) => snap.filter === 'ALL' || e.verdict === snap.filter)
     .slice()
@@ -44,23 +46,23 @@ export function EgressWaterfall({ snap, nowMs, onFilter, onSelect }: EgressWater
   const rpcHost = new URL(snap.rpcUrl).host;
 
   const plannedRows: Array<{ channel: string; target: string; detail: string }> = [
-    { channel: 'Clearnet', target: 'validator.nymtech.net + wss://', detail: 'Nym directory bootstrap and entry gateway' },
-    { channel: 'Via Nym', target: 'GET /echo', detail: `${honeypotHost} (confirm active exit IP)` },
-    { channel: 'Via Nym', target: `ownerOf(${snap.agentId}), tokenURI(${snap.agentId})`, detail: `${rpcHost} (BSC Testnet ERC-8004)` },
-    { channel: 'Via Nym', target: 'GET /agent-card.json', detail: `${honeypotHost} (redirects denied, parsed as text)` },
-    { channel: 'Via Nym', target: 'POST /a2a', detail: `${honeypotHost} (live agent capability call)` },
-    { channel: 'Never sent', target: 'IMG /pixel.png', detail: 'Tracking pixels neutralized before egress (0 bytes)' },
+    { channel: 'Clearnet', target: 'validator.nymtech.net + wss://', detail: t.plan1Detail },
+    { channel: 'Via Nym', target: 'GET /echo', detail: `${honeypotHost} (${t.plan2Detail})` },
+    { channel: 'Via Nym', target: `ownerOf(${snap.agentId}), tokenURI(${snap.agentId})`, detail: `${rpcHost} (${t.plan3Detail})` },
+    { channel: 'Via Nym', target: 'GET /agent-card.json', detail: `${honeypotHost} (${t.plan4Detail})` },
+    { channel: 'Via Nym', target: 'POST /a2a', detail: `${honeypotHost} (${t.plan5Detail})` },
+    { channel: 'Never sent', target: 'IMG /pixel.png', detail: t.plan6Detail },
   ];
 
   return (
     <section className="panel waterfall" aria-labelledby="flow-title">
       <div className="panel-head">
         <h2 id="flow-title">
-          {snap.mode === 'LIVE_NYM' ? 'Live Egress Waterfall' : 'Egress Waterfall (Replay)'}
+          {snap.mode === 'LIVE_NYM' ? t.waterfallLive : t.waterfallReplay}
         </h2>
-        <span className="prov">Locally observed</span>
+        <span className="prov">{t.locallyObserved}</span>
         <span className="prov-sep" aria-hidden="true">/</span>
-        <span className="prov">Policy intercept</span>
+        <span className="prov">{t.policyIntercept}</span>
         <div className="spacer" />
         <div className="chips" role="group" aria-label="Filter by verdict">
           {VERDICTS.map((v) => {
@@ -85,7 +87,7 @@ export function EgressWaterfall({ snap, nowMs, onFilter, onSelect }: EgressWater
       <div className="flow-wrap scrolls">
         {snap.events.length === 0 ? (
           <div className="plan-wrap" aria-label="Planned egress route">
-            <p className="plan-caption">Planned route. Nothing sent yet.</p>
+            <p className="plan-caption">{t.plannedCaption}</p>
             <ul className="plan-list">
               {plannedRows.map((row) => (
                 <li key={row.target} className="plan-row">
@@ -96,7 +98,7 @@ export function EgressWaterfall({ snap, nowMs, onFilter, onSelect }: EgressWater
                   </span>
                   <span className="plan-status">
                     <span className="plan-ring" aria-hidden="true" />
-                    Planned
+                    {t.plannedTag}
                   </span>
                 </li>
               ))}
@@ -105,13 +107,13 @@ export function EgressWaterfall({ snap, nowMs, onFilter, onSelect }: EgressWater
         ) : (
           <>
             <div className="flow-head flow-cols" aria-hidden="true">
-              <span>Time</span>
-              <span>Sess</span>
-              <span>Stage</span>
-              <span>Request</span>
-              <span>Verdict</span>
-              <span>Latency, 0 to 15 s</span>
-              <span className="r">Out / In</span>
+              <span>{t.colTime}</span>
+              <span>{t.colSess}</span>
+              <span>{t.colStage}</span>
+              <span>{t.colRequest}</span>
+              <span>{t.colVerdict}</span>
+              <span>{t.colLatency}</span>
+              <span className="r">{t.colBytes}</span>
             </div>
 
             <div

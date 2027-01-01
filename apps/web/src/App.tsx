@@ -5,8 +5,10 @@ import { EgressWaterfall } from './components/EgressWaterfall.js';
 import { ForensicInspector } from './components/ForensicInspector.js';
 import { HostileServerHero } from './components/HostileServerHero.js';
 import { Icon, IconSprite } from './components/Icons.js';
+import { QuickGuide } from './components/QuickGuide.js';
 import { TopBar } from './components/TopBar.js';
 import { NullContactController } from './engine/controller.js';
+import { getMessages, type Lang } from './i18n/messages.js';
 import type { AppMode, StepId } from './types.js';
 
 function detectInitialMode(): AppMode {
@@ -18,6 +20,14 @@ function detectInitialMode(): AppMode {
   return 'LIVE_NYM';
 }
 
+function detectInitialLang(): Lang {
+  if (typeof window !== 'undefined') {
+    const q = new URLSearchParams(window.location.search).get('lang');
+    if (q === 'zh') return 'zh';
+  }
+  return 'en';
+}
+
 const STEP_KEYS: StepId[] = ['discover', 'a2a', 'sign', 'bypass', 'kill'];
 
 export function App() {
@@ -25,6 +35,9 @@ export function App() {
   const snap = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [lang, setLang] = useState<Lang>(detectInitialLang);
+  const [guideOpen, setGuideOpen] = useState<boolean>(false);
+  const t = useMemo(() => getMessages(lang), [lang]);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -32,8 +45,8 @@ export function App() {
 
   useEffect(() => {
     if (!toastMsg) return;
-    const t = setTimeout(() => setToastMsg(null), 3500);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setToastMsg(null), 3500);
+    return () => clearTimeout(timer);
   }, [toastMsg]);
 
   useEffect(() => {
@@ -48,6 +61,10 @@ export function App() {
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
 
       const key = event.key.toLowerCase();
+      if (key === 'g') {
+        setGuideOpen((prev) => !prev);
+        return;
+      }
       if (key === 'v') {
         controller.setView(snap.view === 'console' ? 'report' : 'console');
         return;
@@ -95,18 +112,29 @@ export function App() {
       <IconSprite />
       <TopBar
         snap={snap}
+        t={t}
+        lang={lang}
+        guideOpen={guideOpen}
         onView={(v) => controller.setView(v)}
         onMode={(m) => {
           void controller.setMode(m);
           showToast(m === 'LIVE_NYM' ? 'Switched to Live Nym WASM mode' : 'Switched to Offline Replay (simulated data)');
         }}
+        onLang={(nextLang) => setLang(nextLang)}
+        onToggleGuide={() => setGuideOpen((prev) => !prev)}
       />
 
       <main>
+        {guideOpen && (
+          <div className="guide-shell">
+            <QuickGuide t={t} open={guideOpen} onClose={() => setGuideOpen(false)} />
+          </div>
+        )}
         {snap.view === 'console' ? (
           <div className="console" id="view-console" role="tabpanel" aria-labelledby="tab-console">
             <HostileServerHero
               snap={snap}
+              t={t}
               onSelectObs={(id) => controller.selectItem(id)}
               onRunDemo={() => void controller.runFullDemo()}
               onReset={() => {
@@ -118,12 +146,14 @@ export function App() {
               <div className="bench-left">
                 <CommandRail
                   snap={snap}
+                  t={t}
                   onRunStep={(s) => void controller.runStep(s)}
                   onToggleTimeout={(checked) => controller.setSimulateTimeout(checked)}
                   onOpenOutcome={(tab, rowId) => controller.openOutcomeTarget(tab, rowId)}
                 />
                 <EgressWaterfall
                   snap={snap}
+                  t={t}
                   nowMs={nowMs}
                   onFilter={(f) => controller.setFilter(f)}
                   onSelect={(id) => controller.selectItem(id)}
@@ -131,7 +161,8 @@ export function App() {
               </div>
               <ForensicInspector
                 snap={snap}
-                onTab={(t) => controller.setInspectorTab(t)}
+                t={t}
+                onTab={(tab) => controller.setInspectorTab(tab)}
                 onPayloadTab={(p) => controller.setPayloadTab(p)}
               />
             </div>
@@ -139,6 +170,7 @@ export function App() {
         ) : (
           <AuditReportView
             snap={snap}
+            t={t}
             onRedact={(checked) => controller.setRedact(checked)}
             onToast={showToast}
           />
@@ -148,15 +180,14 @@ export function App() {
       <footer className="statusbar">
         <span className={'sim' + (liveReady ? ' live-ready' : '')}>
           <Icon name={snap.mode === 'LIVE_NYM' ? 'shield' : 'info'} />
-          {snap.mode === 'LIVE_NYM'
-            ? 'Live Nym WASM (@nullcontact/transport)'
-            : 'Offline Replay: simulated data (RFC 5737 doc IPs)'}
+          {snap.mode === 'LIVE_NYM' ? t.footLive : t.footReplay}
         </span>
         {keepaliveAge && <span className="mono">keepalive {keepaliveAge}</span>}
         <div className="hints">
-          <span><kbd>1</kbd>-<kbd>5</kbd> run step</span>
-          <span><kbd>J</kbd><kbd>K</kbd> select row</span>
-          <span><kbd>V</kbd> switch view</span>
+          <span><kbd>1</kbd>-<kbd>5</kbd> {t.hintStep}</span>
+          <span><kbd>J</kbd><kbd>K</kbd> {t.hintRow}</span>
+          <span><kbd>V</kbd> {t.hintView}</span>
+          <span><kbd>G</kbd> {t.hintGuide}</span>
         </div>
       </footer>
 

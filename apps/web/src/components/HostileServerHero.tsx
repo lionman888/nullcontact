@@ -1,4 +1,5 @@
 import { redactIp } from '@nullcontact/shared';
+import type { Messages } from '../i18n/messages.js';
 import type { ConsoleSnapshot, UiObservation } from '../types.js';
 import { Icon } from './Icons.js';
 
@@ -16,12 +17,13 @@ function compactUa(ua: string): string {
 
 interface HostileServerHeroProps {
   snap: ConsoleSnapshot;
+  t: Messages;
   onSelectObs: (id: string) => void;
   onRunDemo: () => void;
   onReset: () => void;
 }
 
-export function HostileServerHero({ snap, onSelectObs, onRunDemo, onReset }: HostileServerHeroProps) {
+export function HostileServerHero({ snap, t, onSelectObs, onRunDemo, onReset }: HostileServerHeroProps) {
   const host = new URL(snap.honeypotOrigin).host;
   const log = (mode: 'DIRECT_BASELINE' | 'NYM_PROTECTED', ep?: UiObservation['endpoint']) =>
     snap.observations.filter((o) => o.mode === mode && (!ep || o.endpoint === ep));
@@ -97,8 +99,8 @@ export function HostileServerHero({ snap, onSelectObs, onRunDemo, onReset }: Hos
   return (
     <section className="panel" id="hero" aria-labelledby="hero-title">
       <div className="panel-head">
-        <h2 id="hero-title">What the Hostile Agent Server Saw</h2>
-        <span className="prov"><Icon name="eye" />Server observed</span>
+        <h2 id="hero-title">{t.heroTitle}</h2>
+        <span className="prov"><Icon name="eye" />{t.serverObserved}</span>
         <span className="mono" style={{ fontSize: '11px', color: 'var(--ink-3)' }}>
           {host} / Agent #{snap.agentId}
         </span>
@@ -111,12 +113,12 @@ export function HostileServerHero({ snap, onSelectObs, onRunDemo, onReset }: Hos
           onClick={onRunDemo}
         >
           <Icon name="play" />
-          <span>{snap.busy === 'demo' ? 'Demo running' : 'Run full demo'}</span>
+          <span>{snap.busy === 'demo' ? t.demoRunning : t.runFullDemo}</span>
           <kbd>D</kbd>
         </button>
         <button type="button" className="btn" id="btn-reset" onClick={onReset}>
           <Icon name="reset" />
-          Reset
+          {t.reset}
           <kbd>R</kbd>
         </button>
       </div>
@@ -125,7 +127,7 @@ export function HostileServerHero({ snap, onSelectObs, onRunDemo, onReset }: Hos
         <div className="pane">
           <div className="pane-id">
             <div className="pane-name">
-              <h3>Direct baseline</h3>
+              <h3>{t.directBaseline}</h3>
               {directIpDisplay && <span className="badge CLEARNET">CLEARNET</span>}
             </div>
             {directIpDisplay ? (
@@ -140,8 +142,8 @@ export function HostileServerHero({ snap, onSelectObs, onRunDemo, onReset }: Hos
               </>
             ) : (
               <>
-                <div className="seen-ip idle">Not run yet</div>
-                <div className="seen-as">Control run with Mixnet off</div>
+                <div className="seen-ip idle">{t.notRunYet}</div>
+                <div className="seen-as">{t.controlOff}</div>
               </>
             )}
           </div>
@@ -174,11 +176,11 @@ export function HostileServerHero({ snap, onSelectObs, onRunDemo, onReset }: Hos
             <div className="pane-foot">
               {directPixel ? (
                 <span className="outcome exposed">
-                  <Icon name="eye" />TRACKING PIXEL HIT - OPERATOR IP EXPOSED
+                  <Icon name="eye" />{t.exposedBanner}
                 </span>
               ) : (
                 <span className="outcome">
-                  <Icon name="dot" />Awaiting direct baseline comparison
+                  <Icon name="dot" />{t.awaitingDirect}
                 </span>
               )}
             </div>
@@ -188,7 +190,7 @@ export function HostileServerHero({ snap, onSelectObs, onRunDemo, onReset }: Hos
         <div className="pane">
           <div className="pane-id">
             <div className="pane-name">
-              <h3>NullContact via Nym</h3>
+              <h3>{t.nymVia}</h3>
               {nymIpRaw && <span className="badge ROUTED">ROUTED</span>}
             </div>
             {nymIpRaw ? (
@@ -199,8 +201,8 @@ export function HostileServerHero({ snap, onSelectObs, onRunDemo, onReset }: Hos
               </>
             ) : (
               <>
-                <div className="seen-ip idle">No request yet</div>
-                <div className="seen-as">Run step 1 to bootstrap Nym</div>
+                <div className="seen-ip idle">{t.noRequestYet}</div>
+                <div className="seen-as">{t.runStep1}</div>
               </>
             )}
           </div>
@@ -239,15 +241,15 @@ export function HostileServerHero({ snap, onSelectObs, onRunDemo, onReset }: Hos
             <div className="pane-foot">
               {serverConfirmedZeroPixels ? (
                 <span className="outcome safe">
-                  <Icon name="shield" />PIXEL 0 HITS - VERIFIED IN SERVER LOG
+                  <Icon name="shield" />{t.safeBanner}
                 </span>
               ) : pixelBlockedLocally ? (
                 <span className="outcome">
-                  <Icon name="dot" />Neutralized locally; server log not received yet
+                  <Icon name="dot" />{t.localNeutralized}
                 </span>
               ) : (
                 <span className="outcome">
-                  <Icon name="dot" />Nothing requested through Nym yet
+                  <Icon name="dot" />{t.nothingNym}
                 </span>
               )}
             </div>

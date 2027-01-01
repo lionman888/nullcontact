@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { DEFAULT_PAYLOAD_BUDGET_BYTES, redactIp } from '@nullcontact/shared';
+import type { Messages } from '../i18n/messages.js';
 import type { ConsoleSnapshot, InspectorTab, PayloadTab, UiFlowEvent, UiObservation } from '../types.js';
 import { Icon } from './Icons.js';
 
@@ -17,11 +18,12 @@ function clock(ms: number, frac = false): string {
 
 interface ForensicInspectorProps {
   snap: ConsoleSnapshot;
+  t: Messages;
   onTab: (tab: InspectorTab) => void;
   onPayloadTab: (tab: PayloadTab) => void;
 }
 
-export function ForensicInspector({ snap, onTab, onPayloadTab }: ForensicInspectorProps) {
+export function ForensicInspector({ snap, t, onTab, onPayloadTab }: ForensicInspectorProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const copyText = async (id: string, text: string) => {
@@ -44,17 +46,14 @@ export function ForensicInspector({ snap, onTab, onPayloadTab }: ForensicInspect
 
   const renderPolicySheet = () => (
     <div className="policy-sheet">
-      <h3>Egress policy</h3>
-      <p>
-        Enforced fail-closed before every outbound call. Select any request once the
-        tunnel runs to inspect timing, payloads, and exit evidence.
-      </p>
+      <h3>{t.policyTitle}</h3>
+      <p>{t.policySub}</p>
       <ul className="policy-rows">
-        <li><span>Transport</span><strong>Nym only, no fallback</strong></li>
-        <li><span>Redirects</span><strong>Denied (manual + error)</strong></li>
-        <li><span>Upload cap (#7569)</span><strong>&lt; 8,192 B head + body</strong></li>
-        <li><span>Keepalive (#7558)</span><strong>30 s, liveness only</strong></li>
-        <li><span>Remote images</span><strong>Never loaded (text + CSP)</strong></li>
+        <li><span>{t.policyTransportK}</span><strong>{t.policyTransportV}</strong></li>
+        <li><span>{t.policyRedirectsK}</span><strong>{t.policyRedirectsV}</strong></li>
+        <li><span>{t.policyCapK}</span><strong>{t.policyCapV}</strong></li>
+        <li><span>{t.policyKeepaliveK}</span><strong>{t.policyKeepaliveV}</strong></li>
+        <li><span>{t.policyImagesK}</span><strong>{t.policyImagesV}</strong></li>
       </ul>
     </div>
   );

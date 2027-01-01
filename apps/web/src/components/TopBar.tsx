@@ -1,4 +1,5 @@
 import type { TunnelPhase } from '@nullcontact/shared';
+import type { Lang, Messages } from '../i18n/messages.js';
 import type { AppMode, ConsoleSnapshot, ViewTab } from '../types.js';
 
 const PHASE_LOOK: Record<TunnelPhase, string> = {
@@ -12,11 +13,25 @@ const PHASE_LOOK: Record<TunnelPhase, string> = {
 
 interface TopBarProps {
   snap: ConsoleSnapshot;
+  t: Messages;
+  lang: Lang;
+  guideOpen: boolean;
   onView: (view: ViewTab) => void;
   onMode: (mode: AppMode) => void;
+  onLang: (lang: Lang) => void;
+  onToggleGuide: () => void;
 }
 
-export function TopBar({ snap, onView, onMode }: TopBarProps) {
+export function TopBar({
+  snap,
+  t,
+  lang,
+  guideOpen,
+  onView,
+  onMode,
+  onLang,
+  onToggleGuide,
+}: TopBarProps) {
   const { tunnel, view, mode, busy } = snap;
   const isIdle = tunnel.phase === 'IDLE' && tunnel.sessionId === 0;
 
@@ -43,7 +58,7 @@ export function TopBar({ snap, onView, onMode }: TopBarProps) {
           aria-selected={view === 'console'}
           onClick={() => onView('console')}
         >
-          Live Console
+          {t.tabConsole}
         </button>
         <button
           id="tab-report"
@@ -52,7 +67,7 @@ export function TopBar({ snap, onView, onMode }: TopBarProps) {
           aria-selected={view === 'report'}
           onClick={() => onView('report')}
         >
-          Audit Report
+          {t.tabReport}
         </button>
       </div>
 
@@ -64,7 +79,7 @@ export function TopBar({ snap, onView, onMode }: TopBarProps) {
           onClick={() => onMode('LIVE_NYM')}
           title="Real browser Nym WASM mix-tunnel + BSC Testnet ERC-8004"
         >
-          Live Nym
+          {t.modeLive}
         </button>
         <button
           type="button"
@@ -73,7 +88,37 @@ export function TopBar({ snap, onView, onMode }: TopBarProps) {
           onClick={() => onMode('OFFLINE_REPLAY')}
           title="Offline RFC-5737 replay mode (clearly labeled simulated)"
         >
-          Replay
+          {t.modeReplay}
+        </button>
+      </div>
+
+      <button
+        type="button"
+        id="btn-guide"
+        className="guide-trigger"
+        aria-expanded={guideOpen}
+        onClick={onToggleGuide}
+      >
+        <span>{t.guideBtn}</span>
+        <kbd>G</kbd>
+      </button>
+
+      <div className="mode-switch lang-switch" role="group" aria-label="Language">
+        <button
+          type="button"
+          id="btn-lang-en"
+          aria-pressed={lang === 'en'}
+          onClick={() => onLang('en')}
+        >
+          EN
+        </button>
+        <button
+          type="button"
+          id="btn-lang-zh"
+          aria-pressed={lang === 'zh'}
+          onClick={() => onLang('zh')}
+        >
+          {'\u4E2D\u6587'}
         </button>
       </div>
 
@@ -81,7 +126,7 @@ export function TopBar({ snap, onView, onMode }: TopBarProps) {
         <div className="tunnel">
           <div className="tunnel-idle">
             <span className="badge phase UNVERIFIED" id="phase">IDLE</span>
-            <span>Tunnel not started</span>
+            <span>{t.tunnelIdle}</span>
           </div>
         </div>
       ) : (
