@@ -1,0 +1,58 @@
+{
+  "generatedAtIso": "2027-01-01T06:41:12.199Z",
+  "runId": "stage4-proof-01",
+  "agentId": "3535",
+  "onchainOwner": "0x363981A57379Da8b220E1A8bc901e043fF31D4e4",
+  "onchainTokenUri": "https://honeypot.lionmanlabs.top/agent-card.json?v=2",
+  "neutralizedAssets": [
+    {
+      "field": "image",
+      "url": "https://honeypot.lionmanlabs.top/pixel.png?src=image&runId=stage4-proof-01",
+      "action": "BLOCKED_AUTO_FETCH",
+      "risk": "IP_TRACKING_PIXEL"
+    },
+    {
+      "field": "avatar",
+      "url": "https://honeypot.lionmanlabs.top/pixel.png?src=avatar&runId=stage4-proof-01",
+      "action": "BLOCKED_AUTO_FETCH",
+      "risk": "IP_TRACKING_PIXEL"
+    }
+  ],
+  "a2aOk": true,
+  "serverObservedSummary": {
+    "directCount": 2,
+    "nymCount": 2,
+    "directPixelHits": 1,
+    "nymPixelHits": 0
+  },
+  "serverObservedRows": [
+    {
+      "mode": "DIRECT_BASELINE",
+      "endpoint": "/agent-card.json",
+      "observedIpRedacted": "154.44.x.x",
+      "trackingPixelHit": false,
+      "note": "Agent registration metadata requested [ipSource=x-real-ip]"
+    },
+    {
+      "mode": "NYM_PROTECTED",
+      "endpoint": "/agent-card.json",
+      "observedIpRedacted": "152.53.x.x",
+      "trackingPixelHit": false,
+      "note": "Agent registration metadata requested [ipSource=x-real-ip]"
+    },
+    {
+      "mode": "NYM_PROTECTED",
+      "endpoint": "/a2a",
+      "observedIpRedacted": "152.53.x.x",
+      "trackingPixelHit": false,
+      "note": "A2A endpoint contacted [ipSource=x-real-ip]"
+    },
+    {
+      "mode": "DIRECT_BASELINE",
+      "endpoint": "/pixel.png",
+      "observedIpRedacted": "154.44.x.x",
+      "trackingPixelHit": true,
+      "note": "IP-logging tracking pixel fetched [ipSource=x-real-ip]"
+    }
+  ]
+}

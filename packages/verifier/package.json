@@ -1,0 +1,19 @@
+{
+  "name": "@nullcontact/verifier",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "dependencies": {
+    "@nullcontact/honeypot": "0.1.0",
+    "@nullcontact/shared": "0.1.0",
+    "@nullcontact/transport": "0.1.0",
+    "viem": "^2.44.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "smoke": "node ./dist/smoke.js",
+    "report": "node ./dist/report.js"
+  }
+}

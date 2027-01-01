@@ -1,0 +1,198 @@
+import { syncBuiltinESMExports } from 'node:module';
+import { isIP, Socket } from 'node:net';
+import tls from 'node:tls';
+import { observeGatewayDirectory } from './gatewayDirectory.js';
+
+// Directory endpoints in the installed 0.3.7 smolmix distribution.
+const directories = [
+  'validator.nymtech.net', 'rpc.nymtech.net', 'cdn1.media-platform.net',
+  'nym-frontdoor.global.ssl.fastly.net', 'nym-frontdoor.vercel.app',
+  'nymvpn.com', 'edge1.streaming-gateway.com', 'nymvpn-frontdoor.global.ssl.fastly.net',
+];
+
+export const auditLimitations =
+  'Node net.Socket.connect and tls.connect observe attempts, sometimes twice per link. ' +
+  'They cannot see pre-existing sockets, OS DNS, UDP, native addons, captured function references, ' +
+  'or uninstrumented threads and child processes. Gateway host and WSS port are checked ' +
+  'against the SDK directory response or operator pins. At least one gateway must connect. ' +
+  'This trusts that directory and does not authenticate peers.';
+
+export function isIpAddress(value: string): boolean {
+  return isIP(value) !== 0;
+}
+
+export interface SocketObservation {
+  timestampMs: number;
+  transport: 'TCP' | 'TLS';
+  host: string;
+  servername: string | null;
+  port: number | null;
+  connected?: boolean;
+  remoteAddress?: string | null;
+  classification: 'NYM_ENTRY_OR_DIRECTORY' | 'UNEXPECTED_CLEARNET';
+  basis?: 'SDK_DIRECTORY' | 'ENTRY_PIN' | 'PINNED_ENTRY' | 'DIRECTORY_WSS' | 'UNLISTED';
+}
+
+export interface AuditOptions {
+  protectedHosts: string[];
+  /** Exact host:port pins. A bare host permits port 9001 only. */
+  entryHosts?: string[];
+}
+
+export function hasVerifiedGateway(sockets: readonly SocketObservation[]): boolean {
+  return sockets.some(item => item.connected && item.classification === 'NYM_ENTRY_OR_DIRECTORY' &&
+    (item.basis === 'DIRECTORY_WSS' || item.basis === 'PINNED_ENTRY'));
+}
+
+function normalize(host: string): string {
+  return host.toLowerCase().replace(/\.$/, '').replace(/^\[|\]$/g, '');
+}
+
+function entryPin(pin: string) {
+  const value = pin.trim();
+  // Brackets disambiguate an IPv6 address followed by an explicit port.
+  if (isIP(value) === 6) return { host: normalize(value), port: 9001 };
+  const match = /^(\[[^\]]+\]|[a-zA-Z0-9._-]+)(?::(\d{1,5}))?$/.exec(value);
+  const host = normalize(match?.[1] ?? '');
+  const port = Number(match?.[2] ?? 9001);
+  if (!host || (value.startsWith('[') && isIP(host) !== 6) || port < 1 || port > 65535) {
+    throw new Error('Invalid Nym gateway pin. Expected host or host:port.');
+  }
+  return { host, port };
+}
+
+function destination(args: unknown[]) {
+  // net.connect also calls Socket.connect with an internal [options, cb] tuple.
+  const inputs: unknown[] = Array.isArray(args[0]) ? args[0] : args;
+  const [first, second] = inputs;
+  const options = inputs.find((x): x is Record<string, unknown> =>
+    x !== null && typeof x === 'object') ?? {};
+  const port = Number(options.port ?? first);
+  const host = options.host ?? (typeof second === 'string' ? second : undefined);
+  return {
+    host: normalize(typeof host === 'string' ? host : 'unknown'),
+    servername: typeof options.servername === 'string' ? normalize(options.servername) : null,
+    port: Number.isSafeInteger(port) && port > 0 ? port : null,
+  };
+}
+
+// Monkey patches are process-wide within this isolate. Never run direct
+// baselines concurrently with a protected window, even in unrelated tasks.
+let installed = false;
+
+export class SocketAudit {
+  readonly observations: SocketObservation[] = [];
+  private readonly pins = new Map<string, Set<number>>();
+  private readonly gateways = new Set<string>();
+  private readonly protectedHosts: Set<string>;
+  private restore?: () => void;
+
+  constructor(options: AuditOptions) {
+    for (const pin of options.entryHosts ?? []) {
+      const { host, port } = entryPin(pin);
+      const ports = this.pins.get(host) ?? new Set<number>();
+      ports.add(port);
+      this.pins.set(host, ports);
+    }
+    this.protectedHosts = new Set(options.protectedHosts.map(normalize));
+  }
+
+  get passed(): boolean {
+    return hasVerifiedGateway(this.observations) &&
+      this.observations.every(item => item.classification === 'NYM_ENTRY_OR_DIRECTORY');
+  }
+
+  private classify(item: SocketObservation): void {
+    const { host, port, servername } = item;
+    if (this.protectedHosts.has(host) || (servername && servername !== host)) return;
+    const ports = this.pins.get(host);
+    // A directory response may not broaden an operator's explicit port pin.
+    if (ports && (port === null || !ports.has(port))) return;
+    if (directories.includes(host) && port === 443) item.basis = 'SDK_DIRECTORY';
+    else if (ports) item.basis = 'PINNED_ENTRY';
+    else if (servername === host && this.gateways.has(host + ':' + port)) item.basis = 'DIRECTORY_WSS';
+    else return;
+    item.classification = 'NYM_ENTRY_OR_DIRECTORY';
+  }
+
+  private record(transport: SocketObservation['transport'], args: unknown[]) {
+    const item: SocketObservation = {
+      timestampMs: Date.now(), transport, ...destination(args),
+      classification: 'UNEXPECTED_CLEARNET', basis: 'UNLISTED', connected: false, remoteAddress: null,
+    };
+    this.classify(item);
+    this.observations.push(item);
+    return item;
+  }
+
+  start(): void {
+    if (installed) throw new Error('A socket audit is already running');
+    this.gateways.clear();
+    this.observations.length = 0;
+    // The first gateway connection uses a binary topology. The SDK then
+    // reads a JSON listing, so recheck earlier attempts on each page.
+    const restoreDirectory = observeGatewayDirectory(pairs => {
+      for (const pair of pairs) this.gateways.add(pair);
+      this.observations.forEach(item => this.classify(item));
+    });
+    const tcpConnect = Socket.prototype.connect;
+    const tlsConnect = tls.connect;
+    const observe = this.record.bind(this);
+    const pending = new Set<() => void>();
+    function track(socket: Socket, item: SocketObservation) {
+      // A permitted destination is only an attempt until the socket connects.
+      function connected() {
+        detach();
+        item.connected = true;
+        item.remoteAddress = socket.remoteAddress ?? null;
+      }
+      function detach() {
+        socket.off('connect', connected);
+        socket.off('close', detach);
+        pending.delete(detach);
+      }
+      pending.add(detach);
+      socket.prependOnceListener('connect', connected);
+      socket.once('close', detach);
+      return socket;
+    }
+    Socket.prototype.connect = new Proxy(tcpConnect, {
+      apply(target, self, args) {
+        const item = observe('TCP', args);
+        return track(Reflect.apply(target, self, args), item);
+      },
+    });
+    tls.connect = new Proxy(tlsConnect, {
+      apply(target, self, args) {
+        const item = observe('TLS', args);
+        return track(Reflect.apply(target, self, args), item);
+      },
+    });
+    syncBuiltinESMExports();
+    installed = true;
+    this.restore = () => {
+      for (const detach of pending) detach();
+      restoreDirectory();
+      Socket.prototype.connect = tcpConnect;
+      tls.connect = tlsConnect;
+      syncBuiltinESMExports();
+      installed = false;
+    };
+  }
+
+  stop(): void {
+    this.restore?.();
+    this.restore = undefined;
+  }
+
+  assertClean(): void {
+    const unexpected = this.observations.filter(item => item.classification === 'UNEXPECTED_CLEARNET');
+    if (unexpected.length) {
+      throw new Error('Unexpected clearnet target(s): ' +
+        [...new Set(unexpected.map(item => item.host + ':' + item.port))].join(', '));
+    }
+    if (!hasVerifiedGateway(this.observations)) {
+      throw new Error('No verified Nym gateway connection observed. Audit inconclusive.');
+    }
+  }
+}

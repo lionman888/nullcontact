@@ -1,0 +1,112 @@
+{
+  "generatedAtIso": "2027-01-01T06:03:06.056Z",
+  "chainId": 97,
+  "registryAddress": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+  "rpcHost": "data-seed-prebsc-1-s1.bnbchain.org:8545",
+  "burnerAddress": "0x363981A57379Da8b220E1A8bc901e043fF31D4e4",
+  "fundingTxHash": null,
+  "mintedAgentId": "3535",
+  "registerTx": {
+    "precomputedHash": "0xd606c314472c94ed3325cadf4424f1ecf2a323535b5ea2fa587efd75b903bcbc",
+    "txState": "CONFIRMED",
+    "sessionId": 1,
+    "blockNumber": 151825160,
+    "gasUsed": "177792",
+    "broadcastLatencyMs": 1747,
+    "newAgentUri": "https://honeypot.lionmanlabs.top/agent-card.json",
+    "recoveryNote": "Verified confirmed on Session #1"
+  },
+  "setAgentUriTx": {
+    "precomputedHash": "0x1ac7611e6952b133bc7b948691cdd4a6a7facfbe6851d8f4105a392a33c51513",
+    "txState": "CONFIRMED",
+    "sessionId": 1,
+    "blockNumber": 151825195,
+    "gasUsed": "47121",
+    "broadcastLatencyMs": 814,
+    "newAgentUri": "https://honeypot.lionmanlabs.top/agent-card.json?v=2",
+    "recoveryNote": "Verified confirmed on Session #1"
+  },
+  "readbackOverNym": {
+    "agentId": "3535",
+    "chainId": 97,
+    "registryAddress": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+    "ownerAddress": "0x363981A57379Da8b220E1A8bc901e043fF31D4e4",
+    "tokenUri": "https://honeypot.lionmanlabs.top/agent-card.json?v=2"
+  },
+  "unknownRecoveryDrill": {
+    "precomputedHash": "0x1ac7611e6952b133bc7b948691cdd4a6a7facfbe6851d8f4105a392a33c51513",
+    "txState": "CONFIRMED",
+    "rotatedSessionId": 2,
+    "blockNumber": 151825195,
+    "recoveryNote": "UNKNOWN -> Verified confirmed on Session #2",
+    "totalSendRawTransactionCalls": 2,
+    "duplicateBroadcastsDuringRecovery": 0
+  },
+  "socketAuditSession1": {
+    "totalObserved": 10,
+    "unexpectedClearnet": 0,
+    "destinations": [
+      "validator.nymtech.net:443 (SDK_DIRECTORY)",
+      "gateway11.lunardao.net:9001 (DIRECTORY_WSS)"
+    ]
+  },
+  "txStateTransitions": [
+    {
+      "sessionId": 1,
+      "methodName": "register",
+      "txState": "SIGNED_LOCAL",
+      "precomputedHash": "0xd606c314472c94ed3325cadf4424f1ecf2a323535b5ea2fa587efd75b903bcbc",
+      "blockNumber": null,
+      "recoveryNote": null
+    },
+    {
+      "sessionId": 1,
+      "methodName": "register",
+      "txState": "BROADCASTING",
+      "precomputedHash": "0xd606c314472c94ed3325cadf4424f1ecf2a323535b5ea2fa587efd75b903bcbc",
+      "blockNumber": null,
+      "recoveryNote": null
+    },
+    {
+      "sessionId": 1,
+      "methodName": "register",
+      "txState": "CONFIRMED",
+      "precomputedHash": "0xd606c314472c94ed3325cadf4424f1ecf2a323535b5ea2fa587efd75b903bcbc",
+      "blockNumber": 151825160,
+      "recoveryNote": "Verified confirmed on Session #1"
+    },
+    {
+      "sessionId": 1,
+      "methodName": "setAgentURI",
+      "txState": "SIGNED_LOCAL",
+      "precomputedHash": "0x1ac7611e6952b133bc7b948691cdd4a6a7facfbe6851d8f4105a392a33c51513",
+      "blockNumber": null,
+      "recoveryNote": null
+    },
+    {
+      "sessionId": 1,
+      "methodName": "setAgentURI",
+      "txState": "BROADCASTING",
+      "precomputedHash": "0x1ac7611e6952b133bc7b948691cdd4a6a7facfbe6851d8f4105a392a33c51513",
+      "blockNumber": null,
+      "recoveryNote": null
+    },
+    {
+      "sessionId": 1,
+      "methodName": "setAgentURI",
+      "txState": "CONFIRMED",
+      "precomputedHash": "0x1ac7611e6952b133bc7b948691cdd4a6a7facfbe6851d8f4105a392a33c51513",
+      "blockNumber": 151825195,
+      "recoveryNote": "Verified confirmed on Session #1"
+    },
+    {
+      "sessionId": 2,
+      "methodName": "setAgentURI",
+      "txState": "CONFIRMED",
+      "precomputedHash": "0x1ac7611e6952b133bc7b948691cdd4a6a7facfbe6851d8f4105a392a33c51513",
+      "blockNumber": 151825195,
+      "recoveryNote": "UNKNOWN -> Verified confirmed on Session #2"
+    }
+  ],
+  "totalProtectedRpcEvents": 21
+}
