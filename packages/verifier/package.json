@@ -14,6 +14,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "smoke": "node ./dist/smoke.js",
-    "report": "node ./dist/report.js"
+    "report": "node ./dist/report.js",
+    "soak": "node ./dist/soak.js"
   }
 }

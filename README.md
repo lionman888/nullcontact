@@ -95,6 +95,20 @@ Executed with a disposable local-signing burner (`0x363981A57379Da8b220E1A8bc901
 | 2. Update Agent URI | `setAgentURI(uint256,string)` | `0x1ac7611e6952b133bc7b948691cdd4a6a7facfbe6851d8f4105a392a33c51513` | `151825195` | `47,121` | `814 ms` | `CONFIRMED` (`Session #1`) |
 | 3. Timeout Recovery Drill | `recoverAfterUnknown` | `0x1ac7611e6952b133bc7b948691cdd4a6a7facfbe6851d8f4105a392a33c51513` | `151825195` | `0` (read-only) | rotated | `UNKNOWN -> Verified confirmed on Session #2` (`0` duplicate sends) |
 
+### Multi-Region Multi-Agent Stress & Soak Test (3 Continents | 6 Concurrent Agents | macOS + Linux)
+
+Run concurrently across 3 continents (US-West Los Angeles macOS `AS979`, AP-Northeast Tokyo Ubuntu 24.04 `AS141995`, EU-Central Frankfurt Ubuntu 24.04 `AS20473`; 2 parallel agents per region) with [`packages/verifier/src/soak.ts`](packages/verifier/src/soak.ts) (`npm run soak`) against official BSC Testnet ERC-8004 Agent `#3535`, live `https://honeypot.lionmanlabs.top`, and live Nym Mainnet. Full redacted proof: [`reports/multi-region-soak-proof.json`](reports/multi-region-soak-proof.json).
+
+| Region (2 Concurrent Agents) | OS / ASN / Direct IP | Bootstrap p50 | Burst Cycles | p50 Disc / Insp / A2A | 75s Idle (#7558) | S2 Rotation (#7548) | Server Nym / Pixels | SocketAudit (Unexp) |
+| --- | --- | ---: | --- | --- | --- | --- | --- | --- |
+| **US-West** (`us-west-1`, `us-west-2`) | macOS 25.3.0 / `AS979` / `154.44.x.x` | `12,352 ms` | `10/10` | `4,166 / 1,219 / 1,045 ms` | `5/5` KA, `2/2` RPC OK, `0/2` stale-pool A2A | `2/2` OK (`2/2` fresh exit) | `22` / **`0`** | `40` (**`0`**) |
+| **AP-Northeast** (`ap-tokyo-1`, `ap-tokyo-2`) | Ubuntu 24.04 / `AS141995` / `13.140.x.x` | `10,045 ms` | `10/10` | `3,532 / 1,082 / 1,030 ms` | `5/5` KA, `2/2` RPC OK, `0/2` stale-pool A2A | `1/2` OK (`1` exit timeout, fail-closed) | `21` / **`0`** | `40` (**`0`**) |
+| **EU-Central** (`eu-frankfurt-1`, `eu-frankfurt-2`) | Ubuntu 24.04 / `AS20473` / `104.238.x.x` | `2,269 ms` | `10/10` | `2,844 / 879 / 816 ms` | `4/4` KA, `2/2` RPC OK, `0/2` stale-pool A2A | `2/2` OK (`2/2` fresh exit) | `22` / **`0`** | `40` (**`0`**) |
+| **3-Continent Fleet Total (6 Agents)** | **macOS + Linux (3 ASNs)** | **`10,045 ms`** | **`30/30` (100%)** | **`3,765 / 1,058 / 969 ms`** | **`14/14` KA, `6/6` RPC OK, `0/6` stale-pool A2A** | **`5/6` OK (`6/6` kill-blocked)** | **`65` / `0`** | **`120` (`0`)** |
+
+- **Zero leaks under concurrency:** `12/12` Worker-isolated sessions bootstrapped across `12` distinct Nym entry gateways and `11` distinct Nym exit IPs (`100%` different from host direct IPs), `24/24` bypass probes (`DISALLOWED_DESTINATION`, `OVERSIZED_PAYLOAD #7569`, live `REDIRECT`, post-kill `TUNNEL_DOWN`) returned `BLOCKED` (`0` bytes sent), `65` server-observed Nym requests triggered **`0` tracking pixel hits**, and `120` `SocketAudit` observations recorded **`0` unexpected clearnet sockets**.
+- **Honest mainnet & upstream findings:** (1) On `6/6` agents, the 30s `#7558` keepalive kept the Nym IPR tunnel alive past 75s (`14/14` routed, `6/6` post-idle `discoverAgent(3535)` succeeded at p50 `3,410 ms`), while the first post-idle `POST /a2a` to `honeypot.lionmanlabs.top` deterministically hit `hyper error: operation was canceled` (`smolmix-wasm` `hyper` reusing a connection Nginx closed after its 65s keep-alive timeout) and failed closed with `0` clearnet fallback. (2) On `ap-tokyo-1` Session `#2`, the randomly assigned mainnet exit timed out (`Nym state is failed`), proving fail-closed recovery discipline (`0` leaks; its `10` Session `#1` requests were verified out-of-band with `0` pixel hits).
+
 ## Quickstart & Reproducible Verification
 
 Requires Node.js `>= 22.0.0` and npm workspaces. Run from the repository root:
