@@ -41,7 +41,7 @@ export const SIMULATED_REPLAY_BENCHMARKS: BenchmarkRow[] = [
 
 export const VERIFIER_COMMAND = 'npm run report -- --honeypot-url https://honeypot.lionmanlabs.top --registry 0x8004A818BFB912233c491871b3d84c89A494BD9e --agent-id 3535 --samples 20';
 
-// The production Nginx connect-src list describes permissions, never observations.
+// The documented connect-src list describes permissions, never observations.
 function clearnetExceptions(t: Messages) {
   return [
     { destination: "'self' (https://nullcontact.lionmanlabs.top)", purpose: t.repApp, justification: t.repAppWhy },
@@ -76,7 +76,7 @@ function unexecutedCapabilities(snap: ConsoleSnapshot, t: Messages) {
     { destination: '1.1.1.1, 8.8.8.8 (DoH)', method: 'RESOLVE', purpose: t.repDns },
   ];
   return capabilities.filter(c => !snap.events.some(e =>
-    e.verdict !== 'CLEARNET' && e.protocol !== 'BYPASS_PROBE' &&
+    e.sessionId > 0 && e.verdict !== 'CLEARNET' && e.protocol !== 'BYPASS_PROBE' &&
     (c.method === 'RESOLVE' ? e.protocol === 'DNS' :
       e.host === c.destination && e.method.split(' ')[0] === c.method &&
       (!c.path || e.path.split('?')[0] === c.path)),
@@ -106,7 +106,7 @@ function bypassMatrix(snap: ConsoleSnapshot, t: Messages) {
   return probes.map(spec => {
     const attempts = snap.events.filter(e => e.probe === spec.id && !e.pending);
     const pixelHit = spec.id === 'pixel' && snap.observations.some(o =>
-      o.mode === 'NYM_PROTECTED' && (o.trackingPixelHit || o.endpoint === '/pixel.png'),
+      o.sessionId > 0 && (o.trackingPixelHit || o.endpoint === '/pixel.png'),
     );
     const failed = pixelHit || attempts.some(e => e.probeFailed || e.verdict !== 'BLOCKED');
     const result: ProbeResultStatus = failed ? 'FAILED'
@@ -114,7 +114,7 @@ function bypassMatrix(snap: ConsoleSnapshot, t: Messages) {
     return {
       ...spec,
       result,
-      bytesOut: attempts.length ? attempts.reduce((sum, e) => sum + e.bytesOut, 0) : null,
+      bytesOut: !pixelHit && attempts.length && attempts.every(e => !e.probeFailed) ? attempts.reduce((sum, e) => sum + e.bytesOut, 0) : null,
       seenInThisSession: attempts.length,
     };
   });
@@ -162,7 +162,11 @@ export function buildReportPayload(snap: ConsoleSnapshot, generatedAtIso: string
     registryAddress: DEFAULT_BSC_TESTNET_ERC8004_REGISTRY,
     agentId: snap.agentId,
     sdkVersions: SDK_VERSIONS,
-    totalRequests: observedFlows.length,
+    observerStatus: snap.observerStatus,
+    directObserverStatus: snap.directObserverStatus,
+    tunnelDownBlocked: snap.tunnelDownBlocked,
+    rotationVerified: snap.rotationVerified,
+    totalEvents: observedFlows.length,
     routedCount: routedFlows.length,
     blockedBypassCount: observedFlows.filter(e => e.verdict === 'BLOCKED').length,
     clearnetCount: observedFlows.filter(e => e.verdict === 'CLEARNET').length,
@@ -207,7 +211,11 @@ export function exportMarkdownReport(snap: ConsoleSnapshot, generatedAtIso: stri
     '',
     '## Summary',
     tbl(['Metric', 'Value'], [
-      ['Console events', r.totalRequests],
+      ['Console events', r.totalEvents],
+      [t.protectedObserver, r.observerStatus],
+      [t.directObserver, r.directObserverStatus],
+      [t.tunnelDownBlocked, r.tunnelDownBlocked === null ? '--' : String(r.tunnelDownBlocked)],
+      [t.rotationVerified, r.rotationVerified === null ? '--' : String(r.rotationVerified)],
       ['Mixnet routed', r.routedCount],
       ['Blocked', r.blockedBypassCount],
       ['Clearnet (incl. bootstrap/baseline)', r.clearnetCount],
@@ -290,6 +298,7 @@ export function exportJsonProof(snap: ConsoleSnapshot, generatedAtIso: string): 
     probeFailed: e.probeFailed,
     reason: e.reason,
     latencyMs: e.latencyMs,
+    stalePoolRetry: e.stalePoolRetry,
     bytesOut: e.bytesOut,
     bytesIn: e.bytesIn,
     exitIpObserved: e.exitIpObserved,

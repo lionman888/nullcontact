@@ -91,7 +91,8 @@ describe('audit report evidence', () => {
     const pixel = snap.observations.find(o => o.endpoint === '/pixel.png')!;
     const result = (s: ConsoleSnapshot) => buildReportPayload(s, at).bypassProbes.find(p => p.id === 'pixel')?.result;
     expect(result(snap)).toBe('BLOCKED');
-    expect(result({ ...snap, observations: [{ ...pixel, mode: 'NYM_PROTECTED' }] })).toBe('FAILED');
+    expect(result({ ...snap, observations: [{ ...pixel, mode: 'NYM_PROTECTED' }] })).toBe('BLOCKED');
+    expect(result({ ...snap, observations: [{ ...pixel, sessionId: 1 }] })).toBe('FAILED');
   });
 
   it('redacts the direct address throughout exports and renders localized notices and tables', () => {

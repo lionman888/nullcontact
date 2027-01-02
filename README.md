@@ -8,66 +8,76 @@
 
 # NullContact
 
-**In plain English:** NullContact is a browser-native Nym Mixnet privacy firewall for BNB Chain AI agents. In protected mode, the destination sees a Nym exit IP and the browser blocks tracking pixels before dispatch. No local daemon or VPN app is required.
+A private RPC hides only part of an ERC-8004 lookup. The agent can still see your IP when you open its profile, load an image or call its endpoint directly. NullContact routes application requests through Nym, treats metadata as inert JSON and blocks automatic asset fetches. It runs in a browser or Node without a local VPN daemon.
 
-**Why private RPCs are not enough:** Under BNB Chain's ERC-8004 standard, anyone can register an agent whose `agentURI`, avatar image, or A2A endpoint points to their own server and log every visitor's IP directly. NullContact routes the full 4-step lifecycle (`Discover -> Inspect -> Interact -> Manage`) through one fail-closed Nym v3 `smolmix-wasm` policy layer in the browser or Node 22+, neutralizing tracking pixels pre-egress, signing locally without MetaMask RPC leaks, and recovering safely from mixnet timeouts.
+[Web console](https://nullcontact.lionmanlabs.top/) | [Honeypot agent card](https://honeypot.lionmanlabs.top/agent-card.json) | [Routing report](ROUTING-REPORT.md) | [Offline evidence checks](#quickstart)
 
-- **Live HTTPS Web Console (zero install, includes `Guide [G]` and `EN | ZH` toggle):** https://nullcontact.lionmanlabs.top/
-- **Live Honeypot Agent Server (BSC Testnet ERC-8004 `#3535`):** https://honeypot.lionmanlabs.top/agent-card.json
-- **Reproducible 20-Sample Routing Report:** [ROUTING-REPORT.md](ROUTING-REPORT.md) | [reports/proof.json](reports/proof.json)
-
-![NullContact Live Obsidian Console: Direct Baseline vs Nym Mixnet Proof](assets/nullcontact-console-live.png)
-
-## Architecture
-
-```text
-+-----------------------------------------------------------------------------+
-| Browser WASM App (apps/web)  /  Node 22+ Verifier CLI (packages/verifier)   |
-+-------------------------------------+---------------------------------------+
-                                      |
-                                      v
-+-----------------------------------------------------------------------------+
-| NullContact Fail-Closed Egress Policy Layer (packages/transport)            |
-| - Explicit host/port allowlist (CORS-bypass guard) & SSRF/private-IP denial |
-| - AgentMetadataSanitizer: inert JSON, redirects denied, 0-byte pixel block  |
-| - RecoverableTxMachine: local viem signing, precomputed hash, UNKNOWN recov |
-| - ESLint CI guard banning raw fetch/WebSocket/XHR/viem-http/ethers/WebRTC   |
-+-------------------------------------+---------------------------------------+
-                                      |
-                                      v
-+-----------------------------------------------------------------------------+
-| Worker-Isolated Nym smolmix-wasm Runtime (@nymproject/mix-* v3 / 0.3.7)     |
-| - Dedicated module worker per sessionId (#7548 rotation without reload)     |
-| - 30s liveness-only keepalive (#7558) | <8192B full-request budget (#7569)  |
-| - forceTls: true | explicit 1.1.1.1 / 8.8.8.8 DoH (#7570) | cover ON        |
-+-------------------------------------+---------------------------------------+
-                                      |
-            3-Hop Sphinx Mixnet -> Nym IP Packet Router (IPR) Exit
-                                      |
-                 +--------------------+--------------------+
-                 v                                         v
-+------------------------------------+  +-------------------------------------+
-| BSC Testnet (Chain 97) JSON-RPC    |  | Hostile Honeypot Agent Server       |
-| ERC-8004 IdentityRegistry          |  | https://honeypot.lionmanlabs.top    |
-| 0x8004A818...A494BD9e (Agent #3535)|  | /agent-card.json, /pixel.png, /a2a  |
-| Direct ABI (no @bnbagent/sdk leak) |  | Redacted IP log & runId isolation   |
-+------------------------------------+  +-------------------------------------+
-```
+Opening either website contacts its host directly. In the current source, press `1` for Nym-only discovery. The full live demo (`D`) includes an opt-in direct comparison that exposes your IP to the honeypot. Hosted deployments may differ from this checkout.
 
 ## Nym Track Rubric Verification Matrix
 
-| Rubric Weight | Requirement | Exact Implementation & Live Evidence |
+| Rubric | Implementation | Evidence and scope |
 | --- | --- | --- |
-| **30% Network-Flow Coverage** | Route all application traffic over Nym and declare every clearnet exception | Single guarded egress facade in [`packages/transport`](packages/transport/src/transport/nullContactTransport.ts); ESLint ban in [`eslint.config.mjs`](eslint.config.mjs) (`0` warnings across `packages/` + `apps/web`, `36` adversarial lint tests); strict Nginx CSP in production (`0` Google Fonts, `0` MetaMask RPC); every clearnet exception (`validator.nymtech.net:443`, other Nym directory and frontdoor hosts, entry WSS gateways, explicit OFF baselines) explicitly enumerated in [`ROUTING-REPORT.md`](ROUTING-REPORT.md). |
-| **25% Routing Report** | Flow inventory, echo IP diff, bypass check, and latency across >= 3 flows | Generated from raw runs by [`packages/verifier`](packages/verifier/src/report.ts): `126` isolated worker windows, `670` protected TCP/TLS observations with **0 unexpected clearnet socket observations**, dual echo IP diff (`154.44.x.x` vs `132.243.x.x`), `6/6` deliberate bypass probes `BLOCKED (0B)`, `82/82` tracking pixels neutralized, and `20`-sample cold-vs-cold & warm-vs-warm tables in [`ROUTING-REPORT.md`](ROUTING-REPORT.md). |
-| **25% BNB Chain E2E** | Working wallet, app, or agent end-to-end on BNB Chain | The [browser console](apps/web) runs discovery, metadata inspection and A2A over Nym. It signs locally without broadcasting and checks a separate historical receipt. The funded CLI writes (`register`, `setAgentURI`) and recovery drill are documented in [`reports/testnet-write-proof.json`](reports/testnet-write-proof.json). |
-| **20% BNB Stack** | Authentic BNB Chain standards and tooling | Direct ABI client ([`packages/transport/src/erc8004`](packages/transport/src/erc8004/erc8004Client.ts)) targeting official BSC Testnet **ERC-8004 `IdentityRegistryUpgradeable` v2.0.0** (`0x8004A818BFB912233c491871b3d84c89A494BD9e`), live minted **Agent `#3535`**, `viem` local signing with `ccipRead: false` (`createNymPublicClient`), and zero blind `@bnbagent/sdk` clearnet paymaster/RPC leaks. |
+| 30% Network-flow coverage | [Guarded transport](packages/transport/src/transport/nullContactTransport.ts) and [egress lint rules](eslint.config.mjs) | [Inventory and exceptions](ROUTING-REPORT.md) distinguish baseline, SDK and application traffic. |
+| 25% Routing report | [Verifier](packages/verifier/src/report.ts) measures three paired flows | [Archived benchmark](reports/proof.json) includes local socket hooks, two echoes and four measured failures. |
+| 25% BNB Chain end-to-end | [Browser console](apps/web/src/App.tsx) discovers, inspects, interacts and signs locally | [Historical writes](reports/testnet-write-proof.json) are separate from browser signing and read-only receipt checks. |
+| 20% BNB stack | [ERC-8004 ABI client](packages/transport/src/erc8004/erc8004Client.ts) and viem | BSC Testnet registry `0x8004A818BFB912233c491871b3d84c89A494BD9e`, agent `#3535`, chain 97. |
 
-## Live Verification Summary
+## Pure-VPS verification - 9 agents, 3 continents, commit `5f1df70`
 
-### 20-Sample Paired Latency Benchmarks (Cold vs Cold, Warm vs Warm)
+The fleet failed its full acceptance criteria (`overallPassed: 0/9`). No unexpected target named a protected RPC, honeypot or echo host. Two bootstrap observations remain unexplained. The strict socket audit failed that session.
 
-Collected across `126` isolated worker windows against live `https://honeypot.lionmanlabs.top` and official BSC Testnet ERC-8004 Agent `#3535` (`reports/proof.json`, `670` protected TCP/TLS socket observations, **0 unexpected clearnet socket observations**). Cold windows include full Nym tunnel bootstrap; warm windows measure post-prime steady state. Real mainnet cold-start timeouts (`4/60`) are reported honestly rather than dropped.
+[Archived measurements](reports/pure-vps-soak-proof.json) | [Recomputed denominators and per-agent results](reports/PROOF-INTERPRETATION.md)
+
+Nine concurrent agents on public-cloud Linux VPS hosts in Tokyo, Amsterdam and Atlanta attempted ten cycles each (90 attempted cycles). The campaign envelope was `327.0 s` on 2027-01-02, 09:53:58 to 09:59:25 UTC. The span from the first agent start to the last finish was `267.426 s`.
+
+| Dimension | Criterion | Result |
+| --- | --- | --- |
+| Privacy and leak protection | Protected destinations named among unexpected observations | 0 across 174 TCP/TLS observations |
+| | Unexpected bootstrap observations | 2/174, both on `ap-tokyo-3` in Session #2 |
+| | Strict socket audits passed | 17/18 sessions, 8/9 agents |
+| | Tunnel-down probes blocked | 9/9 |
+| | Tracking pixels | 0 observed hits across 127 server-observed Nym requests |
+| Observer coverage | Agents with an archived observer response | 7/9 responses, 6/9 server-verified zero-pixel card fetches |
+| | Successful burst cycles with server coverage | 60/70 |
+| Availability on Nym Mainnet | Bootstrap | 17/18 sessions, 17 distinct entry gateways, 14 exit fingerprints |
+| | Burst completion | 70/90 (77.78%) |
+| | Policy probes including tunnel down | 30/36 verified blocked, 6 unavailable |
+| | Post-75s-idle RPC / first A2A | 7/9 RPC, 0/9 A2A, 16 keepalives routed |
+| | Strict `#7548` fresh-worker rotations | 6/9 |
+| | All criteria met | 0/9 |
+
+**Tokyo.** Session #2 on `ap-tokyo-3` recorded a gateway selection error, `Connection closed normally`, 0 verified gateways, 2 unexpected observations naming `nym-exit.nl-2.silentriver.foo:9001` and 0 routed application events. A likely explanation is that the handshake ended before JSON directory verification completed. No individual socket records, directory timestamps or handshake sequence survive. TCP and TLS hooks can count one connection twice. The peer identity remains unverified.
+
+**Observer coverage.** The seven agents completing every burst and the seven returning observer evidence overlap on six agents. Only 6/9 agents have server-verified zero-pixel card fetches (60 `GET /agent-card.json` requests, 0 pixel hits). They supplied 6 x 21 = 126 requests. One agent (1/9), `us-atlanta-3`, added only one Session #2 A2A request and no card fetch. The 127 requests comprise 60 metadata and 67 A2A requests. The archive's `zeroPixelVerifiedAgents: 7` includes the A2A-only agent. Session #2 failures left `ap-tokyo-3` (10/10 burst) and `us-atlanta-1` without observer results (2/9). Their pixel counts are unknown.
+
+**Atlanta.** Across `us-atlanta-1` and `us-atlanta-3`, the 20 unsuccessful cycles split into 2 `operation timed out`, 2 `Nym state is failed` and 16 immediate `Tunnel is FAILED` rejections. Each agent recorded 8 unverified Session #1 events and 0 unexpected socket observations. There are no per-cycle byte counts. Six policy probes returned `ERROR` because the tunnel had failed. Their historical zero fields establish no dispatch outcome.
+
+## Stage 10 rerun - first attempts and recovery
+
+The [separate 2027-01-02 rerun](reports/stage10/RESULTS.md) used three agents per Linux VPS in Tokyo, Amsterdam and Atlanta. After 75 seconds idle, RPC succeeded on 9/9 but **A2A still failed on the first attempt on all nine agents**. Each recorded `hyper error: operation was canceled`. A single same-session Nym retry returned HTTP 200 on 9/9. Full acceptance was **0/9 without idle retries, 9/9 with the retry allowed**. The earlier `5f1df70` result remains `overallPassed: 0/9`.
+
+- Availability was 90/90 burst cycles, 36/36 verified blocks including 9/9 tunnel-down probes and 9/9 strict rotations.
+- All 18 sessions passed strict audit with 0 unexpected observations out of 186. The nine observer responses covered 90 cards and 108 A2A requests with 0 observed pixel hits.
+- In a separate Atlanta control, the first POST succeeded after 30 and 60 seconds and needed a retry after 75 and 90 seconds. One sample per duration and no server TCP capture leave the cause unresolved.
+
+The CLI rerun measures transport behavior. The [browser regression tests](apps/web/test/controller.test.ts) independently check isolation of the direct run ID and retention of negative evidence.
+
+## Archived measurements
+
+### Paired latency benchmark
+
+The [workstation benchmark](reports/proof.json) recorded `MEASURED_WITH_FAILURES`. Its 63 direct + 63 Nym windows and 1 separate gate produced 660 benchmark + 10 gate = 670 protected TCP/TLS observations, with 0 unexpected. All 670 local `remoteAddress` values across 63 hostnames are masked as `198.18.x.x`, consistent with proxy/TUN addressing. The workstation configuration and remote-peer attribution are unverified. The three-continent Linux VPS campaign supplies separate socket evidence.
+
+| Evidence | Accounting |
+| --- | --- |
+| Live events, including local policy decisions | 130 routed + 125 deliberate OFF + 87 blocked + 5 unverified = 347 events (historical `totalRequests`) |
+| Unverified | 4 Nym cold timeouts plus 1 discarded keepalive result |
+| Bypass probes | 5 live probes + 1 in-memory redirect fixture, all blocked |
+| Pixel fields | 82 local decisions across 41 protected card inspections, including gate and warm prime |
+| Successful Nym cold samples | 17/19/20 for discovery, inspection and interaction respectively, each out of 20 |
+
+Latency uses nearest-rank p50 and p95 over successes only. Failure rates include all attempts. Cold includes bootstrap for Nym. Warm follows one untimed prime. Four cold windows overlapped in the archive. The command below is a fresh measurement with `--concurrency 1`. The original CLI flags were not archived.
 
 | Flow | State | N / mode | OFF p50 | OFF p95 | OFF fail % | Nym p50 | Nym p95 | Nym fail % |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -75,74 +85,95 @@ Collected across `126` isolated worker windows against live `https://honeypot.li
 | BSC Testnet Discovery (`eth_call ownerOf` `#3535`) | Warm | 20 | 243.80 ms | 283.52 ms | 0.00% | **1,085.59 ms** | **1,346.01 ms** | **0.00%** |
 | Agent Metadata Inspect (`GET /agent-card.json`) | Cold | 20 | 1,073.03 ms | 1,132.40 ms | 0.00% | 20,798.29 ms | 25,558.44 ms | 5.00% |
 | Agent Metadata Inspect (`GET /agent-card.json`) | Warm | 20 | 282.34 ms | 414.35 ms | 0.00% | **1,050.34 ms** | **1,369.15 ms** | **0.00%** |
-| Live A2A Call (`POST /a2a` `ping`) | Cold | 20 | 1,108.87 ms | 1,237.30 ms | 0.00% | 21,219.32 ms | 25,888.87 ms | 0.00% |
-| Live A2A Call (`POST /a2a` `ping`) | Warm | 20 | 281.01 ms | 387.46 ms | 0.00% | **1,065.37 ms** | **1,573.02 ms** | **0.00%** |
+| A2A-style ping (`POST /a2a`) | Cold | 20 | 1,108.87 ms | 1,237.30 ms | 0.00% | 21,219.32 ms | 25,888.87 ms | 0.00% |
+| A2A-style ping (`POST /a2a`) | Warm | 20 | 281.01 ms | 387.46 ms | 0.00% | **1,065.37 ms** | **1,573.02 ms** | **0.00%** |
 
-### Hostile Server Observation Diff (`runId=stage4-proof-01`, Server-Observed)
+### Historical hostile-server comparison
 
-The explicit Direct Baseline deliberately fetches `/pixel.png` and exposes the operator IP to the honeypot. Redaction masks the IP in the console and exports by default. The protected run below made no pixel requests.
+The [four server rows](reports/hostile-server-diff.json) share `runId=stage4-proof-01`, allowing correlation in this historical experiment. Mode is a caller claim. The observer recorded the direct card and pixel, and the protected card and A2A request. This comparison is separate from the benchmark and soak runs.
 
-| Mode | Requests | Observed IP (Redacted) | Tracking Pixel Hits (`/pixel.png`) |
+| Caller-claimed mode | Requests | Observed IP (Redacted) | Tracking Pixel Hits (`/pixel.png`) |
 | --- | ---: | --- | --- |
 | `DIRECT_BASELINE` (Mixnet OFF, deliberate pixel request) | 2 | `154.44.x.x` (`x-real-ip`) | **1 HIT** (operator IP exposed) |
 | `NYM_PROTECTED` (NullContact via Nym Mixnet) | 2 | **`152.53.x.x`** (`x-real-ip`) | **0 HITS** (`image` & `avatar` neutralized pre-egress) |
 
-### BSC Testnet CLI Writes & Recovery over Nym Mainnet (Chain 97)
+### Historical BSC Testnet writes and recovery drill (chain 97)
 
-Live Step 3 in the browser signs a new transaction locally and leaves it unbroadcast (`SIGNED_LOCAL`, `blockNumber: null`). Block `151825195` belongs only to the historical CLI update. The browser checks that receipt separately by transaction hash and success status.
+The [funded run](reports/testnet-write-proof.json) used a disposable signer and registry `0x8004A818BFB912233c491871b3d84c89A494BD9e`. The funded write runner is absent from the submitted read-only verifier CLI. Session #1 recorded 10 TCP/TLS observations and 0 unexpected. No Session #2 socket audit or separate receipt-hash field is archived.
 
-The funded CLI run used a disposable local-signing burner (`0x363981A57379Da8b220E1A8bc901e043fF31D4e4`, zero MetaMask RPC leak) against `0x8004A818BFB912233c491871b3d84c89A494BD9e` (`SocketAudit`: `10` TCP/TLS observations, **0 unexpected clearnet socket observations**). See the [write evidence](reports/testnet-write-proof.json).
+| Operation | Method | Precomputed hash | Block | Gas used | Broadcast response latency |
+| --- | --- | --- | ---: | ---: | ---: |
+| Mint agent #3535 | `register(string)` | `0xd606c314472c94ed3325cadf4424f1ecf2a323535b5ea2fa587efd75b903bcbc` | 151825160 | 177792 | 1747 ms |
+| Update URI | `setAgentURI(uint256,string)` | `0x1ac7611e6952b133bc7b948691cdd4a6a7facfbe6851d8f4105a392a33c51513` | 151825195 | 47121 | 814 ms |
+| UNKNOWN recovery drill using previously confirmed transaction | Session #2 lookup | `0x1ac7611e6952b133bc7b948691cdd4a6a7facfbe6851d8f4105a392a33c51513` | 151825195 | n/a | no broadcast |
 
-| Step | Method | Precomputed == Confirmed Tx Hash | Block | Gas Used | Nym Latency | Outcome |
-| --- | --- | --- | ---: | ---: | ---: | --- |
-| 1. Mint Agent `#3535` | `register(string)` | `0xd606c314472c94ed3325cadf4424f1ecf2a323535b5ea2fa587efd75b903bcbc` | `151825160` | `177,792` | `1,747 ms` | `CONFIRMED` (`Session #1`) |
-| 2. Update Agent URI | `setAgentURI(uint256,string)` | `0x1ac7611e6952b133bc7b948691cdd4a6a7facfbe6851d8f4105a392a33c51513` | `151825195` | `47,121` | `814 ms` | `CONFIRMED` (`Session #1`) |
-| 3. Timeout Recovery Drill | `recoverAfterUnknown` | `0x1ac7611e6952b133bc7b948691cdd4a6a7facfbe6851d8f4105a392a33c51513` | `151825195` | `0` (read-only) | rotated | `UNKNOWN -> Verified confirmed on Session #2` (`0` duplicate sends) |
+The drill used an injected recovery scenario. The archive records a second confirmation and zero duplicate sends. It contains no observed timeout or `UNKNOWN` state transition. Browser Step 3 signs locally, leaves the new transaction unbroadcast and separately checks the historical update receipt. `npm run verify:proof` checks archive consistency offline. `npm run verify:receipts` performs read-only chain ID and receipt lookups through Nym for both hashes, checking success, hash, sender, registry, block and gas.
 
-### Multi-Region Multi-Agent Stress & Soak Test (3 Continents | 6 Concurrent Agents | macOS + Linux)
+### Earlier six-agent soak - macOS and Linux
 
-The soak ran from `2027-01-01T17:14:06.074Z` to `2027-01-01T17:18:36.002Z` (`269.9 s`) across 3 continents (US-West Los Angeles macOS `AS979`, AP-Northeast Tokyo Ubuntu 24.04 `AS141995`, EU-Central Frankfurt Ubuntu 24.04 `AS20473`; 2 parallel agents per region) with [`packages/verifier/src/soak.ts`](packages/verifier/src/soak.ts) (`npm run soak`) against official BSC Testnet ERC-8004 Agent `#3535`, live `https://honeypot.lionmanlabs.top`, and live Nym Mainnet. See the [redacted soak evidence](reports/multi-region-soak-proof.json).
+The [2027-01-01 multi-region run](reports/multi-region-soak-proof.json) paired two agents per region in Los Angeles on macOS (Darwin 25.3.0), Tokyo and Frankfurt on Linux (kernel 6.8.0-155-generic). All 12 sessions bootstrapped. The campaign recorded 30/30 burst cycles, 24/24 blocked probes, 0 unexpected in 120 socket observations, 5/6 strict rotations and `overallPassed: 0/6`. In-band evidence covered 55 requests on five agents. A separate out-of-band summary for `ap-tokyo-1` adds 10 requests, for 65 total with 0 observed pixel hits.
 
-| Region (2 Concurrent Agents) | OS / ASN / Direct IP | Bootstrap p50 | Burst Cycles | p50 Disc / Insp / A2A | 75s Idle (#7558) | S2 Rotation (#7548) | Server Nym / Pixels | SocketAudit (Unexp) | Overall result |
-| --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- |
-| **US-West** (`us-west-1`, `us-west-2`) | macOS 25.3.0 / `AS979` / `154.44.x.x` | `12,352 ms` | `10/10` | `4,166 / 1,219 / 1,045 ms` | `5/5` KA, `2/2` RPC OK, `0/2` A2A OK | `2/2` OK (`2/2` fresh exit) | `22` / **`0`** | `40` (**`0`**) | `0/2` |
-| **AP-Northeast** (`ap-tokyo-1`, `ap-tokyo-2`) | Ubuntu 24.04 / `AS141995` / `13.140.x.x` | `10,045 ms` | `10/10` | `3,532 / 1,082 / 1,030 ms` | `5/5` KA, `2/2` RPC OK, `0/2` A2A OK | `1/2` OK (`1` timeout, fail-closed) | `21` / **`0`** | `40` (**`0`**) | `0/2` |
-| **EU-Central** (`eu-frankfurt-1`, `eu-frankfurt-2`) | Ubuntu 24.04 / `AS20473` / `104.238.x.x` | `2,269 ms` | `10/10` | `2,844 / 879 / 816 ms` | `4/4` KA, `2/2` RPC OK, `0/2` A2A OK | `2/2` OK (`2/2` fresh exit) | `22` / **`0`** | `40` (**`0`**) | `0/2` |
-| **3-Continent Fleet Total (6 Agents)** | **macOS + Linux (3 ASNs)** | **`10,045 ms`** | **`30/30` (100%)** | **`3,765 / 1,058 / 969 ms`** | **`14/14` KA, `6/6` RPC OK, `0/6` A2A OK** | **`5/6` OK (`6/6` kill-blocked)** | **`65` / `0`** | **`120` (`0`)** | **`overallPassed: 0/6`** |
+**Erratum on idle behavior.** The six-agent archive attributes cancellation to Nginx closing a connection at 65 seconds. That remains an unverified hypothesis without a server TCP capture. All 14 keepalives targeted RPC. After 75 seconds, RPC succeeded on 6/6 and the first cross-origin `POST /a2a` succeeded on 0/6. Across the two historical campaigns, first-attempt A2A was 0/15. Thirteen agents completed RPC before A2A cancellation. Two already had failed tunnels. These first-attempt failures remain unresolved. Later retries cannot change the archived results.
 
-- All `12/12` sessions bootstrapped across `12` distinct entry gateways. The two echo services agreed on each of the `11` observed exits. All differed from their respective direct IPs. The in-process socket audits recorded `120` TCP/TLS observations and **0 unexpected clearnet socket observations**.
-- The fleet completed `30/30` burst cycles. All `24/24` policy probes (disallowed destination, oversized payload, redirect and tunnel down) blocked the denied request with `0` bytes sent to the denied destination. Honeypot logs showed `65` Nym requests and `0` pixel hits. Of these requests, `55` were verified in-band and `10` were checked out-of-band for `ap-tokyo-1`.
-- After 75s idle, `14/14` keepalives had reached the RPC host and `6/6` post-idle RPC calls (`discoverAgent(3535)`) succeeded, with a median of `3,410 ms`. First-attempt post-idle `POST /a2a` success was `0/6`. All six returned `hyper error: operation was canceled` with `0` clearnet fallbacks.
-- The keepalive did not probe the honeypot origin. A closed, stale HTTP keep-alive connection on that origin is one hypothesis. The archived proof's explanation lacks server-side TCP logs to establish the cause. The transport fails closed and does not automatically retry the POST.
-- All six agents blocked the tunnel-down probe and bootstrapped Session #2. Five confirmed a changed exit via both echo services and completed the final A2A call (median `7,393 ms`). On `ap-tokyo-1`, both echo calls and A2A timed out. Its observer request returned `Nym state is failed`, with 0 unexpected clearnet socket observations.
+The [transport](packages/transport/src/transport/nullContactTransport.ts) retries once through the same READY Nym session only when `mixFetch` reports exactly `operation was canceled` or the SDK form `hyper error: operation was canceled`. This covers GET, allowlisted JSON-RPC reads and read-only `POST /a2a` fixture calls (ping, quote or empty request). The original deadline and cancellation signal still apply. There is no clearnet fallback. Unknown RPC methods, batch calls and `eth_sendRawTransaction` are never automatically retried. A canceled request may have reached the server. New soak records retain first failures and report post-idle first-attempt and final outcomes separately.
 
-- **Post-Audit Pure-VPS 9-Agent x 10-Cycle Run (Commit `5f1df70`, US-East Atlanta + EU-West Amsterdam + AP-Northeast Tokyo, zero local Mac traffic):** `70/90` burst cycles passed (A2A p50 `948.49 ms`), `30/36` bypasses blocked (`0B`), `14` distinct Nym exits, `127` server-observed Nym requests / **`0` pixel hits**, **`174` SocketAudit observations (`2` unexpected)** ([reports/pure-vps-soak-proof.json](reports/pure-vps-soak-proof.json)).
+The honeypot's `/a2a` is an A2A-style JSON interaction fixture with a custom ping response. It does not implement the full A2A protocol. A configured `RESET_TOKEN` enables the unauthenticated reset `401` guard verified by the [local regression test](packages/honeypot/test/honeypot.test.ts). The campaigns did not measure deployed reset authorization.
 
-## Quickstart & Reproducible Verification
+## Quickstart
 
-Requires Node.js `>= 22.0.0` and npm workspaces. Run from the repository root:
+Use Node.js `^22.13.0 || >=24` and npm workspaces at the repository root. Tests need permission to bind ephemeral loopback listeners and create temporary directories in the workspace. The [CI workflow](.github/workflows/ci.yml) uses Node 22 on Ubuntu.
 
 ```sh
-# 1. Deterministic local build, strict typecheck, ESLint egress guard, and unit/regression tests
 npm ci
 npm run build
 npm run typecheck
 npm run lint
 npm test
-
-# 2. Day-1 live Nym Mainnet + BSC Testnet ERC-8004 Agent #3535 + Honeypot smoke gate
-npm run smoke -- --honeypot-url https://honeypot.lionmanlabs.top --registry 0x8004A818BFB912233c491871b3d84c89A494BD9e --agent-id 3535
-
-# 3. Full 20-sample paired Routing Report (cold-vs-cold & warm-vs-warm, redacted by default)
-npm run report -- --honeypot-url https://honeypot.lionmanlabs.top --registry 0x8004A818BFB912233c491871b3d84c89A494BD9e --agent-id 3535 --samples 20
+npm run verify:proof
 ```
 
-The report command replaces `proof.json` and `ROUTING-REPORT.md` in `./reports`. Append `--out-dir ./reports/new-run` to preserve the archived files.
+[Offline verification](packages/verifier/src/verifyProofs.ts) checks the five archived files against their SHA-256 digests at `4c58109`, recomputes benchmark, fleet and regional statistics, reconciles server totals, checks for unmasked IPs and resolves local documentation links. It checks internal consistency. It cannot recover omitted packets, authenticate server logs or establish current network availability. `npm run docs:proof` regenerates the interpretation, Stage 10 results and report mirror. The validator also recomputes the two new groups from 13 redacted agent files.
 
-Deploy the web console and honeypot together. Live server verification
-requires the observer to echo the requested `runId` and each request method.
-The direct control and each protected session have separate random IDs.
-Missing or mismatched evidence cannot verify zero pixel hits.
+Use `npm run dev:web` for local development or `npm run build:web` for the production build. The screenshot shows the local production build on 2027-01-02 before any live application requests.
+
+![Idle browser console with Nym-only discovery and opt-in Direct baseline](assets/nullcontact-console-live.png)
+
+### Optional live measurements
+
+Smoke and report perform deliberate OFF requests. Review the direct traffic inventory below before running. The receipt check sends no direct RPC, signature or transaction.
+
+```sh
+npm run verify:receipts
+npm run smoke -- --honeypot-url https://honeypot.lionmanlabs.top --registry 0x8004A818BFB912233c491871b3d84c89A494BD9e --agent-id 3535
+npm run report -- --honeypot-url https://honeypot.lionmanlabs.top --registry 0x8004A818BFB912233c491871b3d84c89A494BD9e --agent-id 3535 --samples 20 --concurrency 1
+```
+
+`npm run report` writes to a new ignored `reports/runs/<timestamp>-<random>/` by default. Use `--out-dir` for a fresh custom directory. Existing report files are refused before network access. Each finished window gets a checkpoint. New reports include Node, OS, HEAD when available, scheduling, sanitized configuration and `totalEvents`. The CLI returns 0 only for `PASSED` and 1 for `MEASURED_WITH_FAILURES`, `GATE_ONLY` or failure. A gate without a configured honeypot cannot measure the three public flows.
+
+### Repeating the soak
+
+Each invocation runs one agent, five cycles by default. For the nine-agent design, run three simultaneous agents in each of three regions, using distinct names, random run IDs and fresh output paths. Use ten cycles per agent, as in this single-agent example. Collect the finished output files in the same directory before aggregation.
+
+```sh
+npm run soak -- --agent-name tokyo-1 --region AP-Northeast --location Tokyo --cycles 10 --idle-sec 75 --out reports/runs/fleet/tokyo-1.json
+npm run aggregate:soak -- reports/runs/fleet/*.json
+```
+
+The soak returns 1 if any acceptance criterion fails. `--out` preserves a redacted Session #1 checkpoint if Session #2 fails to return. The [offline aggregator](packages/verifier/src/aggregateSoak.ts) accepts finished `soak-agent-v2` outputs with common targets, unique identities and overlapping execution. Aggregation success only means the input was processed. Check `overallPassed` separately.
+
+By default each invocation uses a fresh random salt. Cross-agent exit comparisons require the same ephemeral `SOAK_FP_SALT` across the campaign. Keep it private and discard it afterward. The aggregator cannot verify shared salt provenance and restricts fingerprint comparisons to each agent. Historical counts describe distinct archived fingerprints.
+
+To investigate idle behavior, compare fresh runs at `--idle-sec` 30, 60, 75 and 90 with `--post-idle-health`. The optional Nym HEAD to the honeypot's `/health` follows the first RPC and A2A attempts, preserving their outcomes. [Node connection logs](packages/honeypot/README.md) help correlate connection closure in controlled runs. Behind a proxy they describe only its connection to Node.
+
+The live soak checks `eth_chainId` for 97 before discovery. Observer coverage requires the expected run ID, unique event IDs and matching method/endpoint counts. A2A alone is partial. A missing response stays unavailable. New socket diagnostics separate protected-host attempts and connections, unverified bootstrap observations and other unexpected attempts. All unexpected observations still fail the audit. An unverified handshake counter identifies timing only.
+
+### Direct traffic outside the protected windows
+
+The [benchmark inventory](ROUTING-REPORT.md#clearnet-exceptions-by-destination-and-purpose) contains 67 distinct exceptions. Four OFF destinations serve the two IP echoes, BSC Testnet RPC and the honeypot comparison. Another 63 host/port pairs cover the SDK directory and entry links. The gate runs the direct echoes after its protected window. Direct benchmark workers expose source IP, timing, HTTP headers and the comparison payload to their destination.
+
+Separate from those 67 entries, [captureDirectBaseline()](packages/verifier/src/soak.ts) runs before Session #1 on **each** soak agent. It first attempts `GET https://api.ipify.org?format=json` for the direct IP, then `GET https://ipinfo.io/json` for ASN, city, country and a fallback IP even if ipify succeeded. Both services see the source IP, request timing and headers. The historical files retain summaries. New runs also retain redacted OFF events.
+
+The browser loads the page, local scripts, PNGs and fonts directly from the app origin. Live `1` runs protected discovery and inspection only. Live `D` and the full-demo buttons require confirmation before one direct comparison. That comparison makes up to four HTTPS GETs to the honeypot in order, `/echo`, `/agent-card.json`, `/pixel.png` and `/observer/events`. They expose the caller IP and browser metadata, including a deliberate pixel hit. The direct log is read directly before Nym starts. The direct and protected buckets use separate random IDs. Timing and request contents can still correlate visits.
 
 ### Verifier Environment Variables & Flags
 
@@ -150,20 +181,22 @@ Missing or mismatched evidence cannot verify zero pixel hits.
 | --- | --- |
 | `BSC_TESTNET_RPC_URL` | Defaults to `https://data-seed-prebsc-1-s1.bnbchain.org:8545`. |
 | `ERC8004_REGISTRY_ADDRESS` / `--registry` | Optional. Enables `eth_getCode`, `ownerOf`, and `tokenURI` checks (`0x8004A818BFB912233c491871b3d84c89A494BD9e` on BSC Testnet). |
-| `ERC8004_AGENT_ID` / `--agent-id` | Target ERC-8004 token ID (live NullContact honeypot agent is `3535`). |
+| `ERC8004_AGENT_ID` / `--agent-id` | Target ERC-8004 token ID (archived honeypot agent is `3535`). |
 | `HONEYPOT_URL` / `--honeypot-url` | Public HTTPS origin of a consenting honeypot server. See [packages/honeypot/README.md](packages/honeypot/README.md). |
 | `NYM_ENTRY_HOSTS` | Optional comma-separated operator-pinned gateways (`host:port` or `[IPv6]:port`; bare host permits only port `9001`). |
 | `--redact-ip` / `--no-redact-ip` | Smoke and report output redact IP addresses by default. Soak output always redacts them. |
 | `--samples <1..200>` | Samples per comparison group (default `20`). |
 | `--concurrency <1..6>` | Optional bounded concurrency for isolated cold benchmark workers (default `1`; warm windows always run sequentially). |
 
-## Workspace Layout
+## Architecture and limits
 
-- [`packages/shared`](packages/shared): Pure TypeScript ViewModel, telemetry event contract, BSC ERC-8004 constants, IP redaction, and nearest-rank percentile utilities.
-- [`packages/transport`](packages/transport): Fail-closed Nym policy layer wrapping `@nymproject/mix-fetch@3.1.2`, `@nymproject/mix-tunnel@0.3.7`, `@nymproject/mix-dns@0.3.7`, and `@nymproject/mix-websocket@0.3.7`, plus `AgentMetadataSanitizer`, `RecoverableTxMachine`, `createNymPublicClient`, and direct `Erc8004Client`.
-- [`packages/honeypot`](packages/honeypot): Deployable hostile agent server (Cloudflare Worker + standalone Node HTTP server) with default IP redaction, single trusted proxy header validation (`x-real-ip` / `cf-connecting-ip`), and per-run `runId` buffer isolation.
-- [`packages/verifier`](packages/verifier): Node 22+ `smoke`, `report` and `soak` CLI with in-isolate `net`/`tls` `SocketAudit`.
-- [`apps/web`](apps/web): Production Vite + React 19 Obsidian Control Plane wired live to `@nullcontact/transport` with self-hosted `Inter` and `Geist Mono` fonts. Vite decodes the ASCII `.b64` sources under `public/` to their original PNG and WOFF2 paths for development and production builds.
+The [web console](apps/web) uses native PNG assets and self-hosted Inter and Geist Mono WOFF2 fonts. The [production Nginx headers](infra/nginx/nullcontact-headers.conf) set CSP, opener and embedder policies, no-referrer and nosniff. The [page policy](apps/web/index.html) limits image sources to the same origin. It does not restrict the opt-in baseline fetches. The [shared package](packages/shared) defines event types and redaction. The [transport](packages/transport) guards HTTPS, RPC, DNS and WSS. The [honeypot](packages/honeypot) and [verifier](packages/verifier) supply separate server-side observations and local measurements.
+
+- The [destination policy](packages/transport/src/policy/egressPolicy.ts) checks scheme, host, port and literal IP restrictions. An explicit inspection grant can allow an additional metadata host. Preflight DNS-answer checks for hostnames are opt-in via `verifyHostDnsResolution: true`. A DNS check does not pin the subsequent connection. The [sanitizer](packages/transport/src/sanitizer/agentMetadataSanitizer.ts) suppresses automatic asset loads. Only a subset of assets match tracking heuristics.
+- The browser uses a fresh worker for each session ([#7548](https://github.com/nymtech/nym/issues/7548)). A verifier isolate runs one SDK instance with socket hooks. A failed session cannot restart in the same verifier window. Soak Session #2 launches a different worker. The UI requires READY plus a fresh echo for rotation. The stricter soak also requires dual echo agreement, changed exit, tunnel-down rejection and a final A2A success.
+- The 30-second RPC keepalive ([#7558](https://github.com/nymtech/nym/issues/7558)) tests liveness on one origin. Periodic probes can be fingerprinted. The guarded request budget ([#7569](https://github.com/nymtech/nym/issues/7569)) limits the request line, headers, body and 512 bytes of headroom to less than 8192 bytes. TLS, cover traffic and Poisson traffic remain enabled. Explicit DoH endpoints and CLI worker termination address [#7570](https://github.com/nymtech/nym/issues/7570).
+- The viem client disables CCIP-Read and viem-level retries. [RecoverableTxMachine](packages/transport/src/tx/recoverableTxMachine.ts) has an instance-local submission lock. Separate instances must coordinate externally. Its configurable defaults cap gas at 1,000,000 and gas price at 50 gwei. It precomputes the transaction hash and supports an optional pending store. An ambiguous broadcast enters `UNKNOWN`. Recovery checks the transaction, receipt and registry event. Only explicit `rebroadcastIfAbsent: true` with an available signed snapshot permits resending identical bytes after an absent lookup. Protect the pending store.
+- Directory and entry operators see client connection metadata. Timing, payloads, shared exits and on-chain activity can correlate requests. Browser permissions such as `wss:` cannot constrain every dependency. [SocketAudit](packages/verifier/src/socketAudit.ts) sees same-isolate Node TCP/TLS hooks. It cannot cover OS DNS, UDP, existing sockets, native code or other processes. Neither mechanism guarantees anonymity.
 
 ## Library Usage
 
@@ -197,7 +230,8 @@ try {
   });
   await publicClient.getBlockNumber();
 
-  // Full ERC-8004 Discover -> Inspect -> Interact over Nym
+  // Discovery labels the target chain. Check the actual provider first.
+  if (await publicClient.getChainId() !== 97) throw new Error('Expected BSC Testnet');
   const client = new Erc8004Client({
     transport,
     registryAddress: DEFAULT_BSC_TESTNET_ERC8004_REGISTRY,
@@ -213,26 +247,6 @@ try {
   await transport.killTunnel();
 }
 ```
-
-## Upstream Nym v3 Workarounds & Hardening
-
-All upstream workarounds are versioned, tested, and documented honestly:
-
-1. **One-shot WASM teardown ([nymtech/nym#7548](https://github.com/nymtech/nym/issues/7548)):** Each session runs inside a dedicated module worker (`createIsolatedNymBackend`) with monotonic `sessionId`. Rotation terminates the old worker best-effort, boots a fresh WASM singleton, and drops stale-session responses with `StaleSessionError`.
-2. **Idle 60s silent IPR drop ([nymtech/nym#7558](https://github.com/nymtech/nym/issues/7558)):** A 30-second liveness probe runs on a reserved internal slot and tolerates `3` consecutive failures before auto-rotating. **This probe is strictly for liveness and provides no anonymity benefit** (periodic traffic can be fingerprinted).
-3. **Outgoing >11 KB burst drops ([nymtech/nym#7569](https://github.com/nymtech/nym/issues/7569)):** Pre-dispatch budget enforcement requires the full serialized UTF-8 request line, `Host`, caller/content headers, `512` bytes of headroom, and body to total strictly under `8192` bytes (URLs capped at `2048` bytes; WSS frames at `8191` bytes). Stalled requests exceeding hard deadlines retire and rotate the worker so 3 slow peers cannot wedge concurrency slots (`maxConcurrent = 3`).
-4. **Quad9 DoH quirk & open WASM timers ([nymtech/nym#7570](https://github.com/nymtech/nym/issues/7570)):** `secureTunnelOptions` enforces `forceTls: true`, forbids disabling Poisson/cover traffic, and allowlists only explicit HTTPS `/dns-query` endpoints at `1.1.1.1`, `8.8.8.8`, `cloudflare-dns.com`, or `dns.google`. CLI verifier scripts explicitly terminate workers and exit.
-5. **`viem` CCIP-Read clearnet leak (`OffchainLookup`):** `viem` enables CCIP-Read by default and calls global `fetch()` directly on attacker-supplied `OffchainLookup` URLs. `createNymPublicClient` hardcodes `ccipRead: false` and `retryCount: 0`, and `guardedJsonRpc` strips actionable lookup revert payloads.
-6. **Transaction recovery without double-send:** `RecoverableTxMachine` signs legacy chain-97 transactions locally (enforcing `maxGasLimit = 1,000,000` and `maxGasPriceWei = 50 gwei`), persists pre-dispatch `PendingTxSnapshot` via optional `pendingStore`, precomputes `keccak256(rawTx)` before broadcast, enters `UNKNOWN` on ambiguous timeout, and verifies receipt + tx + registry event on a rotated tunnel (re-checking receipt & tx even after finalized nonce advances) before ever permitting recovery clearance.
-
-## Honest Threat Model & Limitations
-
-- **Protected requests** use the Nym exit IP for registry reads, metadata fetches, A2A calls and CLI broadcasts. The client blocks tracking pixel requests and redirect follow-ups.
-- **What NullContact does NOT claim to solve:**
-  - **Entry visibility & declared clearnet exceptions:** Your Nym entry gateway sees your client IP; initial static page loads, [Nym directory and frontdoor lookups](ROUTING-REPORT.md#browser-connect-src), entry gateway `wss://` links, and explicit Mixnet-OFF baselines are clearnet by design.
-  - **Multi-agent or onchain correlation:** A shared tunnel/exit IP, public onchain addresses, stable agent IDs, request timing, or application-layer identifiers can still correlate activity across calls.
-  - **Inbound privacy:** Hosting a public agent endpoint still exposes the host unless placed behind a separate onion/mixnet service.
-  - **Browser CSP & Node `SocketAudit` scope:** Allowing dynamic `wss:` gateways in CSP cannot prevent an adversarial dependency from opening an arbitrary `wss:` link. In-process Node TCP/TLS socket observation (`net.Socket.prototype.connect` / `tls.connect`) records attempts in the same isolate and cannot inspect OS DNS, UDP, native addons, or separate child processes. Both are defense-in-depth guards, not OS-level sandboxes.
 
 ## License
 

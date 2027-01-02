@@ -29,14 +29,18 @@ describe('shared utilities', () => {
     expect(isAsciiOnly('\u00e9')).toBe(false);
     expect(isAsciiOnly('\u{1f680}')).toBe(false);
     const root = fileURLToPath(new URL('../../../', import.meta.url));
-    const excluded = new Set(['.git', 'ui-prototypes', 'node_modules', 'dist', 'coverage', 'LionmanPayroll']);
+    const firstParty = new Set(['.github', 'apps', 'assets', 'infra', 'packages', 'reports']);
+    const generated = new Set(['node_modules', 'dist', 'coverage']);
     function scan(path: string): string[] {
       const failed: string[] = [];
       for (const entry of readdirSync(path, { withFileTypes: true })) {
-        if (excluded.has(entry.name) || entry.isSymbolicLink()) continue;
+        if (entry.isSymbolicLink()) continue;
         const file = join(path, entry.name);
-        if (entry.isDirectory()) failed.push(...scan(file));
-        else if (/\.(?:[mc]?[jt]sx?|toml|json|md|ya?ml|html|css|gitignore|sh|svg)$/.test(entry.name)) {
+        if (entry.isDirectory()) {
+          if (path === root && !firstParty.has(entry.name)) continue;
+          if (generated.has(entry.name) || file === join(root, 'reports', 'runs')) continue;
+          failed.push(...scan(file));
+        } else if (/\.(?:[mc]?[jt]sx?|toml|json|md|ya?ml|html|css|gitignore|conf|sh|svg)$/.test(entry.name)) {
           if (!isAsciiOnly(readFileSync(file, 'utf8'))) failed.push(file.slice(root.length));
         }
       }

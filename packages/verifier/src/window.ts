@@ -26,13 +26,16 @@ export async function withNym(
   action: (transport: NullContactTransport) => Promise<void>,
 ): Promise<void> {
   const targets = endpoints(config);
-  const audit = new SocketAudit({ protectedHosts: targets.allowedHosts, entryHosts: config.entryHosts });
   const transport = new NullContactTransport({
     ...targets,
     backendFactory: createRealNymBackend,
     keepaliveRpcUrl: config.rpcUrl,
     onEvent: recorder(evidence, config.rpcUrl),
     tunnelOptions: { forceTls: true, dohEndpoints: [...DEFAULT_DOH_ENDPOINTS] },
+  });
+  const audit = new SocketAudit({
+    protectedHosts: targets.allowedHosts, entryHosts: config.entryHosts,
+    tunnelPhase: () => transport.status.phase,
   });
   audit.start();
   try {

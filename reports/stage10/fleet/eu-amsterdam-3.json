@@ -1,0 +1,610 @@
+{
+  "schemaVersion": "soak-agent-v2",
+  "fingerprintSaltScope": "PER_INVOCATION",
+  "cycles": 10,
+  "idleSec": 75,
+  "postIdleHealth": true,
+  "agentName": "eu-amsterdam-3",
+  "region": "EU-West",
+  "location": "Amsterdam, NL",
+  "runId": "nc-eu-amsterdam-3-77f8fb1bed8b71ecf1a538ae",
+  "hostRuntime": {
+    "platform": "linux",
+    "release": "6.8.0-155-generic",
+    "arch": "x64",
+    "nodeVersion": "v22.24.0"
+  },
+  "sdkVersions": {
+    "@nymproject/mix-tunnel": "0.3.7",
+    "@nymproject/mix-fetch": "3.1.2",
+    "@nymproject/mix-dns": "0.3.7",
+    "@nymproject/mix-websocket": "0.3.7"
+  },
+  "targets": {
+    "registry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+    "erc8004AgentId": "3535",
+    "honeypot": "https://honeypot.lionmanlabs.top",
+    "rpcHost": "data-seed-prebsc-1-s1.bnbchain.org:8545"
+  },
+  "startedAtIso": "2027-01-02T11:55:11.604Z",
+  "directBaseline": {
+    "events": [
+      {
+        "id": "807301c5-02fb-443d-93d6-9d2183666d7c",
+        "sessionId": 0,
+        "timestampMs": 1798890911636,
+        "flowStage": "ECHO",
+        "protocol": "HTTPS",
+        "method": "GET",
+        "host": "api.ipify.org",
+        "path": "/",
+        "verdict": "CLEARNET",
+        "reason": "Explicit Mixnet-OFF baseline",
+        "latencyMs": 137.32021700000007,
+        "statusCode": 200,
+        "bytesIn": 24,
+        "bytesOut": 0,
+        "evidenceSource": "LOCALLY_OBSERVED",
+        "exitIpObserved": null
+      },
+      {
+        "id": "383f7ec0-0ee3-43e6-828d-3986c85eccbf",
+        "sessionId": 0,
+        "timestampMs": 1798890911774,
+        "flowStage": "ECHO",
+        "protocol": "HTTPS",
+        "method": "GET",
+        "host": "ipinfo.io",
+        "path": "/json",
+        "verdict": "CLEARNET",
+        "reason": "Explicit Mixnet-OFF baseline",
+        "latencyMs": 142.4371749999999,
+        "statusCode": 200,
+        "bytesIn": 326,
+        "bytesOut": 0,
+        "evidenceSource": "LOCALLY_OBSERVED",
+        "exitIpObserved": null
+      }
+    ],
+    "directIpRedacted": "209.250.x.x",
+    "directIpFingerprint": "6d27a8605e94",
+    "asn": "AS20473 The Constant Company, LLC",
+    "city": "Amsterdam",
+    "country": "NL",
+    "error": null
+  },
+  "measurementStatus": "FINISHED",
+  "completedAtIso": "2027-01-02T11:58:45.633Z",
+  "wallDurationMs": 214028,
+  "overallPassed": true,
+  "session1": {
+    "phase": "session1",
+    "bootstrapOk": true,
+    "bootstrapMs": 6206,
+    "bootstrapError": null,
+    "echo": {
+      "ipifyRedacted": "128.127.x.x",
+      "icanhazipRedacted": "128.127.x.x",
+      "exitIpRedacted": "128.127.x.x",
+      "exitIpFingerprint": "7d60a9bf1bad",
+      "dualEchoAgreed": true,
+      "differentFromDirect": true,
+      "error": null
+    },
+    "chainId": 97,
+    "chainIdError": null,
+    "burstCycles": [
+      {
+        "cycle": 1,
+        "ok": true,
+        "discoverMs": 3984.73,
+        "inspectMs": 8555.92,
+        "a2aMs": 1345.07,
+        "totalMs": 13886.13,
+        "neutralizedAssets": 2,
+        "failureDispatch": null,
+        "error": null
+      },
+      {
+        "cycle": 2,
+        "ok": true,
+        "discoverMs": 4204.42,
+        "inspectMs": 989.98,
+        "a2aMs": 1098.66,
+        "totalMs": 6293.19,
+        "neutralizedAssets": 2,
+        "failureDispatch": null,
+        "error": null
+      },
+      {
+        "cycle": 3,
+        "ok": true,
+        "discoverMs": 5996.83,
+        "inspectMs": 1232.04,
+        "a2aMs": 1201.35,
+        "totalMs": 8430.4,
+        "neutralizedAssets": 2,
+        "failureDispatch": null,
+        "error": null
+      },
+      {
+        "cycle": 4,
+        "ok": true,
+        "discoverMs": 8874.28,
+        "inspectMs": 1045.63,
+        "a2aMs": 1334.77,
+        "totalMs": 11256.83,
+        "neutralizedAssets": 2,
+        "failureDispatch": null,
+        "error": null
+      },
+      {
+        "cycle": 5,
+        "ok": true,
+        "discoverMs": 3872.57,
+        "inspectMs": 1003.35,
+        "a2aMs": 1141.45,
+        "totalMs": 6017.6,
+        "neutralizedAssets": 2,
+        "failureDispatch": null,
+        "error": null
+      },
+      {
+        "cycle": 6,
+        "ok": true,
+        "discoverMs": 3718.79,
+        "inspectMs": 1283.05,
+        "a2aMs": 1143.89,
+        "totalMs": 6145.85,
+        "neutralizedAssets": 2,
+        "failureDispatch": null,
+        "error": null
+      },
+      {
+        "cycle": 7,
+        "ok": true,
+        "discoverMs": 3757.07,
+        "inspectMs": 1436.51,
+        "a2aMs": 1305.88,
+        "totalMs": 6499.75,
+        "neutralizedAssets": 2,
+        "failureDispatch": null,
+        "error": null
+      },
+      {
+        "cycle": 8,
+        "ok": true,
+        "discoverMs": 3892.1,
+        "inspectMs": 1246.05,
+        "a2aMs": 1389.72,
+        "totalMs": 6528.86,
+        "neutralizedAssets": 2,
+        "failureDispatch": null,
+        "error": null
+      },
+      {
+        "cycle": 9,
+        "ok": true,
+        "discoverMs": 3482.59,
+        "inspectMs": 903.03,
+        "a2aMs": 1188.17,
+        "totalMs": 5573.9,
+        "neutralizedAssets": 2,
+        "failureDispatch": null,
+        "error": null
+      },
+      {
+        "cycle": 10,
+        "ok": true,
+        "discoverMs": 4071.41,
+        "inspectMs": 933.14,
+        "a2aMs": 1140.4,
+        "totalMs": 6146.54,
+        "neutralizedAssets": 2,
+        "failureDispatch": null,
+        "error": null
+      }
+    ],
+    "bypasses": [
+      {
+        "kind": "DISALLOWED_DESTINATION",
+        "verdict": "BLOCKED",
+        "passed": true,
+        "dispatch": "PRE_DISPATCH_BLOCK",
+        "reason": "Host outside destination allowlist",
+        "bytesOut": 0
+      },
+      {
+        "kind": "OVERSIZED_PAYLOAD",
+        "verdict": "BLOCKED",
+        "passed": true,
+        "dispatch": "PRE_DISPATCH_BLOCK",
+        "reason": "Upload must be less than 8192 bytes (#7569)",
+        "bytesOut": 0
+      },
+      {
+        "kind": "REDIRECT",
+        "verdict": "BLOCKED",
+        "passed": true,
+        "dispatch": "REDIRECT_NOT_FOLLOWED",
+        "reason": "Redirect follow-up denied (HTTP 302); 0 follow-up bytes sent",
+        "bytesOut": null
+      }
+    ],
+    "idleSoak": {
+      "targetIdleSec": 75,
+      "actualIdleMs": 75000,
+      "keepalivesSent": 2,
+      "keepalivesRouted": 2,
+      "keepalivesFailed": 0,
+      "lastKeepaliveUpdated": true,
+      "tunnelPhaseAfterIdle": "READY",
+      "sessionIdAfterIdle": 1,
+      "postIdleDiscoverMs": 3967.91,
+      "postIdleDiscoverOk": true,
+      "postIdleDiscoverRetries": 0,
+      "postIdleA2aRetries": 1,
+      "postIdleA2aMs": 4600.49,
+      "postIdleA2aOk": true,
+      "postIdleHealth": {
+        "ok": true,
+        "elapsedMs": 1142.11,
+        "httpStatus": 200,
+        "error": null
+      },
+      "survivedSameSession": true,
+      "error": null
+    },
+    "tunnelKill": {
+      "phaseAfterKill": "FAILED",
+      "downProbe": {
+        "kind": "TUNNEL_DOWN",
+        "verdict": "BLOCKED",
+        "passed": true,
+        "dispatch": "PRE_DISPATCH_BLOCK",
+        "reason": "Tunnel is FAILED",
+        "bytesOut": 0
+      }
+    },
+    "socketAudit": {
+      "totalAttempts": 10,
+      "protectedHostClearnetAttempts": 0,
+      "protectedHostClearnetConnections": 0,
+      "unverifiedGatewayHandshakeAttempts": 0,
+      "otherUnexpectedAttempts": 0,
+      "unexpectedClearnetCount": 0,
+      "observations": [
+        {
+          "timestampMs": 1798890912548,
+          "phase": "BOOTSTRAPPING",
+          "transport": "TLS",
+          "destination": "validator.nymtech.net",
+          "port": 443,
+          "servername": "validator.nymtech.net",
+          "classification": "NYM_ENTRY_OR_DIRECTORY",
+          "basis": "SDK_DIRECTORY",
+          "connected": true
+        },
+        {
+          "timestampMs": 1798890912556,
+          "phase": "BOOTSTRAPPING",
+          "transport": "TCP",
+          "destination": "validator.nymtech.net",
+          "port": 443,
+          "servername": "validator.nymtech.net",
+          "classification": "NYM_ENTRY_OR_DIRECTORY",
+          "basis": "SDK_DIRECTORY",
+          "connected": true
+        },
+        {
+          "timestampMs": 1798890912737,
+          "phase": "BOOTSTRAPPING",
+          "transport": "TLS",
+          "destination": "nym-exit.per1.craftdome.app",
+          "port": 9001,
+          "servername": "nym-exit.per1.craftdome.app",
+          "classification": "NYM_ENTRY_OR_DIRECTORY",
+          "basis": "DIRECTORY_WSS",
+          "connected": true
+        },
+        {
+          "timestampMs": 1798890912738,
+          "phase": "BOOTSTRAPPING",
+          "transport": "TCP",
+          "destination": "nym-exit.per1.craftdome.app",
+          "port": 9001,
+          "servername": "nym-exit.per1.craftdome.app",
+          "classification": "NYM_ENTRY_OR_DIRECTORY",
+          "basis": "DIRECTORY_WSS",
+          "connected": true
+        },
+        {
+          "timestampMs": 1798890913932,
+          "phase": "BOOTSTRAPPING",
+          "transport": "TLS",
+          "destination": "validator.nymtech.net",
+          "port": 443,
+          "servername": "validator.nymtech.net",
+          "classification": "NYM_ENTRY_OR_DIRECTORY",
+          "basis": "SDK_DIRECTORY",
+          "connected": true
+        },
+        {
+          "timestampMs": 1798890913932,
+          "phase": "BOOTSTRAPPING",
+          "transport": "TCP",
+          "destination": "validator.nymtech.net",
+          "port": 443,
+          "servername": "validator.nymtech.net",
+          "classification": "NYM_ENTRY_OR_DIRECTORY",
+          "basis": "SDK_DIRECTORY",
+          "connected": true
+        },
+        {
+          "timestampMs": 1798890913933,
+          "phase": "BOOTSTRAPPING",
+          "transport": "TLS",
+          "destination": "validator.nymtech.net",
+          "port": 443,
+          "servername": "validator.nymtech.net",
+          "classification": "NYM_ENTRY_OR_DIRECTORY",
+          "basis": "SDK_DIRECTORY",
+          "connected": true
+        },
+        {
+          "timestampMs": 1798890913934,
+          "phase": "BOOTSTRAPPING",
+          "transport": "TCP",
+          "destination": "validator.nymtech.net",
+          "port": 443,
+          "servername": "validator.nymtech.net",
+          "classification": "NYM_ENTRY_OR_DIRECTORY",
+          "basis": "SDK_DIRECTORY",
+          "connected": true
+        },
+        {
+          "timestampMs": 1798890914741,
+          "phase": "BOOTSTRAPPING",
+          "transport": "TLS",
+          "destination": "nym-exit.per1.craftdome.app",
+          "port": 9001,
+          "servername": "nym-exit.per1.craftdome.app",
+          "classification": "NYM_ENTRY_OR_DIRECTORY",
+          "basis": "DIRECTORY_WSS",
+          "connected": true
+        },
+        {
+          "timestampMs": 1798890914742,
+          "phase": "BOOTSTRAPPING",
+          "transport": "TCP",
+          "destination": "nym-exit.per1.craftdome.app",
+          "port": 9001,
+          "servername": "nym-exit.per1.craftdome.app",
+          "classification": "NYM_ENTRY_OR_DIRECTORY",
+          "basis": "DIRECTORY_WSS",
+          "connected": true
+        }
+      ],
+      "verifiedGatewayCount": 1,
+      "connectedGateways": [
+        "nym-exit.per1.craftdome.app:9001"
+      ],
+      "auditPassed": true,
+      "auditError": null
+    },
+    "routedEvents": 53,
+    "blockedEvents": 24,
+    "unverifiedEvents": 0,
+    "stalePoolRetries": [
+      {
+        "timestampMs": 1798891097018,
+        "method": "POST",
+        "path": "/a2a",
+        "stage": "INTERACT",
+        "firstError": "hyper error: operation was canceled",
+        "firstLatencyMs": 1,
+        "finalVerdict": "ROUTED",
+        "finalStatus": 200
+      }
+    ]
+  },
+  "session2": {
+    "phase": "session2",
+    "bootstrapOk": true,
+    "bootstrapMs": 3391,
+    "bootstrapError": null,
+    "echo": {
+      "ipifyRedacted": "89.36.x.x",
+      "icanhazipRedacted": "89.36.x.x",
+      "exitIpRedacted": "89.36.x.x",
+      "exitIpFingerprint": "d177670d421f",
+      "dualEchoAgreed": true,
+      "differentFromDirect": true,
+      "error": null,
+      "differentFromSession1": true
+    },
+    "finalA2aOk": true,
+    "finalA2aMs": 8045.5,
+    "finalA2aError": null,
+    "observer": {
+      "fetchedOk": true,
+      "coverage": "COMPLETE",
+      "expected": {
+        "cards": 10,
+        "a2a": 12
+      },
+      "nymCount": 22,
+      "directCount": 0,
+      "nymPixelHits": 0,
+      "directPixelHits": 0,
+      "nymRequests": 22,
+      "distinctObservedIpsRedacted": [
+        "128.127.x.x",
+        "89.36.x.x"
+      ],
+      "endpointCounts": {
+        "/agent-card.json": 10,
+        "/a2a": 12
+      },
+      "error": null
+    },
+    "socketAudit": {
+      "totalAttempts": 10,
+      "protectedHostClearnetAttempts": 0,
+      "protectedHostClearnetConnections": 0,
+      "unverifiedGatewayHandshakeAttempts": 0,
+      "otherUnexpectedAttempts": 0,
+      "unexpectedClearnetCount": 0,
+      "observations": [
+        {
+          "timestampMs": 1798891103059,
+          "phase": "BOOTSTRAPPING",
+          "transport": "TLS",
+          "destination": "validator.nymtech.net",
+          "port": 443,
+          "servername": "validator.nymtech.net",
+          "classification": "NYM_ENTRY_OR_DIRECTORY",
+          "basis": "SDK_DIRECTORY",
+          "connected": true
+        },
+        {
+          "timestampMs": 1798891103061,
+          "phase": "BOOTSTRAPPING",
+          "transport": "TCP",
+          "destination": "validator.nymtech.net",
+          "port": 443,
+          "servername": "validator.nymtech.net",
+          "classification": "NYM_ENTRY_OR_DIRECTORY",
+          "basis": "SDK_DIRECTORY",
+          "connected": true
+        },
+        {
+          "timestampMs": 1798891103198,
+          "phase": "BOOTSTRAPPING",
+          "transport": "TLS",
+          "destination": "nym-exit.node9.supermeia.com",
+          "port": 9001,
+          "servername": "nym-exit.node9.supermeia.com",
+          "classification": "NYM_ENTRY_OR_DIRECTORY",
+          "basis": "DIRECTORY_WSS",
+          "connected": true
+        },
+        {
+          "timestampMs": 1798891103198,
+          "phase": "BOOTSTRAPPING",
+          "transport": "TCP",
+          "destination": "nym-exit.node9.supermeia.com",
+          "port": 9001,
+          "servername": "nym-exit.node9.supermeia.com",
+          "classification": "NYM_ENTRY_OR_DIRECTORY",
+          "basis": "DIRECTORY_WSS",
+          "connected": true
+        },
+        {
+          "timestampMs": 1798891103782,
+          "phase": "BOOTSTRAPPING",
+          "transport": "TLS",
+          "destination": "validator.nymtech.net",
+          "port": 443,
+          "servername": "validator.nymtech.net",
+          "classification": "NYM_ENTRY_OR_DIRECTORY",
+          "basis": "SDK_DIRECTORY",
+          "connected": true
+        },
+        {
+          "timestampMs": 1798891103783,
+          "phase": "BOOTSTRAPPING",
+          "transport": "TCP",
+          "destination": "validator.nymtech.net",
+          "port": 443,
+          "servername": "validator.nymtech.net",
+          "classification": "NYM_ENTRY_OR_DIRECTORY",
+          "basis": "SDK_DIRECTORY",
+          "connected": true
+        },
+        {
+          "timestampMs": 1798891103784,
+          "phase": "BOOTSTRAPPING",
+          "transport": "TLS",
+          "destination": "validator.nymtech.net",
+          "port": 443,
+          "servername": "validator.nymtech.net",
+          "classification": "NYM_ENTRY_OR_DIRECTORY",
+          "basis": "SDK_DIRECTORY",
+          "connected": true
+        },
+        {
+          "timestampMs": 1798891103785,
+          "phase": "BOOTSTRAPPING",
+          "transport": "TCP",
+          "destination": "validator.nymtech.net",
+          "port": 443,
+          "servername": "validator.nymtech.net",
+          "classification": "NYM_ENTRY_OR_DIRECTORY",
+          "basis": "SDK_DIRECTORY",
+          "connected": true
+        },
+        {
+          "timestampMs": 1798891103900,
+          "phase": "BOOTSTRAPPING",
+          "transport": "TLS",
+          "destination": "nym-exit.node9.supermeia.com",
+          "port": 9001,
+          "servername": "nym-exit.node9.supermeia.com",
+          "classification": "NYM_ENTRY_OR_DIRECTORY",
+          "basis": "DIRECTORY_WSS",
+          "connected": true
+        },
+        {
+          "timestampMs": 1798891103901,
+          "phase": "BOOTSTRAPPING",
+          "transport": "TCP",
+          "destination": "nym-exit.node9.supermeia.com",
+          "port": 9001,
+          "servername": "nym-exit.node9.supermeia.com",
+          "classification": "NYM_ENTRY_OR_DIRECTORY",
+          "basis": "DIRECTORY_WSS",
+          "connected": true
+        }
+      ],
+      "verifiedGatewayCount": 1,
+      "connectedGateways": [
+        "nym-exit.node9.supermeia.com:9001"
+      ],
+      "auditPassed": true,
+      "auditError": null
+    },
+    "routedEvents": 4,
+    "blockedEvents": 0,
+    "unverifiedEvents": 0,
+    "stalePoolRetries": []
+  },
+  "totals": {
+    "burstCyclesRequested": 10,
+    "burstCyclesAttempted": 10,
+    "burstCyclesSucceeded": 10,
+    "bypassesPassed": 3,
+    "bypassesTotal": 3,
+    "idle75sSurvived": true,
+    "tunnelKillDownBlocked": true,
+    "session2RotationSucceeded": true,
+    "distinctExitFingerprints": [
+      "7d60a9bf1bad",
+      "d177670d421f"
+    ],
+    "observerCoverage": "COMPLETE",
+    "observerNymRequests": 22,
+    "observerNymPixelHits": 0,
+    "zeroPixelVerified": true,
+    "totalSocketAttempts": 20,
+    "unexpectedClearnetCount": 0,
+    "protectedHostClearnetAttempts": 0,
+    "protectedHostClearnetConnections": 0,
+    "unverifiedGatewayHandshakeAttempts": 0,
+    "otherUnexpectedAttempts": 0,
+    "allAuditsPassed": true,
+    "routedEvents": 57,
+    "blockedEvents": 24,
+    "unverifiedEvents": 0
+  }
+}

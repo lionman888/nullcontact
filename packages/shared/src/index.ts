@@ -9,6 +9,11 @@ export const DEFAULT_PAYLOAD_BUDGET_BYTES = 8192;
 export const DEFAULT_MAX_CONCURRENT = 3;
 export const DEFAULT_RPC_TIMEOUT_MS = 60_000;
 
+/** Fetch redirect statuses. Other 3xx responses, including 304, carry no redirect decision. */
+export function isRedirectStatus(status: number): boolean {
+  return status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
+}
+
 export type RequestVerdict = 'ROUTED' | 'BLOCKED' | 'CLEARNET' | 'UNVERIFIED';
 export type TunnelPhase = 'IDLE' | 'BOOTSTRAPPING' | 'READY' | 'DEGRADED' | 'FAILED' | 'ROTATING';
 export type TxState = 'IDLE' | 'SIGNED_LOCAL' | 'BROADCASTING' | 'UNKNOWN' | 'CONFIRMED' | 'FAILED';
@@ -39,6 +44,8 @@ export interface EgressFlowEvent {
   verdict: RequestVerdict;
   reason: string;
   latencyMs: number | null;
+  /** Original mixFetch failure, retained even when the single retry succeeds. */
+  stalePoolRetry?: { firstError: string; firstLatencyMs: number };
   bytesOut: number;
   bytesIn: number;
   exitIpObserved: string | null;
@@ -72,9 +79,8 @@ export interface SanitizedAgentCard {
     field: string;
     url: string;
     action: 'BLOCKED_AUTO_FETCH';
-    risk: 'IP_TRACKING_PIXEL' | 'EXTERNAL_ORIGIN' | 'REDIRECT_DENIED';
+    risk: 'IP_TRACKING_PIXEL' | 'EXTERNAL_ORIGIN';
   }>;
-  redirectsBlocked: number;
   rawJson: string;
 }
 
@@ -110,7 +116,7 @@ export interface FlowBenchmarkRow {
 export interface RoutingReportSummary {
   generatedAtIso: string;
   sdkVersions: Record<string, string>;
-  totalRequests: number;
+  totalEvents: number;
   routedCount: number;
   blockedBypassCount: number;
   clearnetExceptionCount: number;

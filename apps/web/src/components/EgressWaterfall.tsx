@@ -1,4 +1,4 @@
-import type { RequestVerdict } from '@nullcontact/shared';
+import { isRedirectStatus, type RequestVerdict } from '@nullcontact/shared';
 import { operatorRedactor } from '../engine/redact.js';
 import type { Messages } from '../i18n/messages.js';
 import type { ConsoleSnapshot, UiFlowEvent } from '../types.js';
@@ -126,9 +126,8 @@ export function EgressWaterfall({ snap, t, nowMs, onFilter, onSelect }: EgressWa
               aria-label={t.eventsLabel}
             >
               {visible.map((e) => {
-                const redirect = e.statusCode !== null && e.statusCode >= 300 && e.statusCode < 400;
-                const denied = e.verdict === 'BLOCKED' && (e.bytesOut > 0 || redirect);
-                const sent = e.verdict !== 'BLOCKED' || denied;
+                const denied = e.verdict === 'BLOCKED' && e.statusCode !== null && isRedirectStatus(e.statusCode);
+                const sent = e.verdict !== 'BLOCKED' || e.statusCode !== null || e.bytesOut > 0;
                 const latency = e.pending ? Math.max(0, nowMs - e.timestampMs) : (e.latencyMs ?? 0);
                 const width = Math.min(100, (latency / LATENCY_MAX) * 100);
                 const cell = formatRequestCell(e);

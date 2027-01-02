@@ -16,6 +16,8 @@ const server = await startHoneypotServer({
   origin: process.env.PUBLIC_ORIGIN,
   trustProxyHeaders: process.env.TRUST_PROXY_HEADERS === 'true',
   trustedProxyHeader,
+  onConnectionEvent: process.env.LOG_CONNECTION_LIFECYCLE === 'true'
+    ? event => console.log(JSON.stringify(event)) : undefined,
 });
 console.log('Honeypot listening at ' + server.url);
 if (allowPublicRawIps) console.warn('Public raw IP access is enabled. Use only with consenting participants.');

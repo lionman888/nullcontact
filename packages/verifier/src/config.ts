@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
@@ -18,7 +19,7 @@ export interface LiveConfig {
   entryHosts: string[];
 }
 
-function publicUrl(input: string, originOnly = false): string {
+export function publicUrl(input: string, originOnly = false): string {
   const url = new URL(input);
   if (url.protocol !== 'https:' || url.username || url.password || url.hash) {
     throw new Error('Expected an HTTPS URL without credentials or fragments');
@@ -38,7 +39,7 @@ export function readConfig(args: string[], env = process.env) {
     options: {
       samples: { type: 'string', default: '20' },
       concurrency: { type: 'string', default: '1' },
-      'out-dir': { type: 'string', default: './reports' },
+      'out-dir': { type: 'string' },
       'redact-ip': { type: 'boolean', default: true },
       'honeypot-url': { type: 'string' },
       registry: { type: 'string' },
@@ -65,7 +66,10 @@ export function readConfig(args: string[], env = process.env) {
     registry, agentId,
     entryHosts: (env.NYM_ENTRY_HOSTS ?? '').split(',').map(name => name.trim()).filter(Boolean),
   };
-  return { config, samples, concurrency, redact: values['redact-ip'], outDir: resolve(values['out-dir']) };
+  const outDir = values['out-dir'] === undefined
+    ? resolve('reports/runs', new Date().toISOString().replace(/[:.]/g, '-') + '-' + randomBytes(4).toString('hex'))
+    : resolve(values['out-dir']);
+  return { config, samples, concurrency, redact: values['redact-ip'], outDir };
 }
 
 export function endpoints(config: LiveConfig) {
@@ -102,7 +106,8 @@ export function publicJson(data: unknown, redact: boolean): string {
     if (!redact || typeof value !== 'string') return value;
     if (isIpAddress(value)) return redactIp(value);
     return value.replace(/[a-f\d:.]+/gi, segment => {
-      const ip = segment.replace(/^:(?!:)|[.:]$/g, '');
+      // Strip punctuation, preserving the double colon in compressed IPv6.
+      const ip = segment.replace(/^:(?!:)|(?<!:):$|^\.|\.$/g, '');
       if (isIpAddress(ip)) return segment.replace(ip, redactIp(ip));
       return segment.replace(/(?:\d{1,3}\.){3}\d{1,3}/g, redactIp);
     });

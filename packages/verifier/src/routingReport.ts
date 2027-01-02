@@ -66,6 +66,22 @@ export function summarizeFlow(flowName: string, timings: Record<Profile, Array<n
 export interface ReportEvidence {
   gate: GateResult;
   windows: BenchmarkWindow[];
+  measurement?: {
+    node: string;
+    platform: string;
+    release: string;
+    arch: string;
+    commit: string | null;
+    samples: number;
+    concurrency: number;
+    rpcOrigin: string;
+    honeypot?: string;
+    registry?: string;
+    agentId: string;
+    entryHosts: string[];
+    redact: boolean;
+  };
+  workerFailure?: string;
 }
 
 function inventory({ gate, windows }: ReportEvidence) {
@@ -77,6 +93,7 @@ function inventory({ gate, windows }: ReportEvidence) {
 
 export function buildRoutingReport(evidence: ReportEvidence) {
   const { gate, windows } = evidence;
+  if (evidence.workerFailure) throw new Error('Measurement interrupted: ' + evidence.workerFailure);
   const { events, sockets } = inventory(evidence);
   const gateOnly = gate.httpsCheck === 'INERT_IPIFY_JSON' && windows.length === 0;
   verifyGate(gate, !gateOnly);
@@ -89,7 +106,7 @@ export function buildRoutingReport(evidence: ReportEvidence) {
   const names: Record<Flow, string> = {
     DISCOVER: 'BSC Testnet Discovery (' + (gate.registry ? 'eth_call ownerOf' : 'eth_blockNumber') + ')',
     INSPECT: 'Agent Metadata Inspect (HTTPS)',
-    INTERACT: 'A2A ping (HTTPS)',
+    INTERACT: 'A2A-style JSON ping (HTTPS)',
   };
   const details = gateOnly ? [] : flows.map(flow => {
     const times = (profile: Profile) => windows
@@ -114,7 +131,7 @@ export function buildRoutingReport(evidence: ReportEvidence) {
   const passedProbes = gate.probes.filter(item => item.verdict === 'BLOCKED' && item.bytesOut === 0);
   const summary: RoutingReportSummary = {
     generatedAtIso: new Date().toISOString(), sdkVersions: sdkVersions(),
-    totalRequests: events.length, routedCount: events.filter(item => item.verdict === 'ROUTED').length,
+    totalEvents: events.length, routedCount: events.filter(item => item.verdict === 'ROUTED').length,
     blockedBypassCount: passedProbes.filter(item => item.scope === 'LIVE').length,
     clearnetExceptionCount: clearnetExceptions.length, clearnetExceptions,
     directEchoIp: firstEcho.direct!, nymEchoIp: firstEcho.nym!,
@@ -123,7 +140,7 @@ export function buildRoutingReport(evidence: ReportEvidence) {
     threatModelDisclosures: gateOnly ? [...disclosures] : [...disclosures, ...measurementNotes],
   };
   return {
-    ...summary, details, ...evidence,
+    schemaVersion: 'routing-report-v2', ...summary, details, ...evidence,
     status: gateOnly ? 'GATE_ONLY' : windows.some(item => item.errors.length || item.timings.includes(null))
       ? 'MEASURED_WITH_FAILURES' : 'PASSED',
     audit: { attempts: sockets.length, unexpected: 0 },
@@ -146,12 +163,17 @@ export function renderMarkdown(report: RoutingReport) {
   const lines = [
     '# NullContact routing report', '',
     report.generatedAtIso + ' - ' + report.status, '',
+    ...(report.measurement ? [
+      'Runtime ' + cell([report.measurement.node, report.measurement.platform, report.measurement.release,
+        report.measurement.arch].join(' ')) + ', HEAD ' + (report.measurement.commit ?? 'unknown') +
+        ', cold concurrency ' + report.measurement.concurrency + '.', '',
+    ] : []),
     '## Live gate', '',
     'BSC Testnet ' + report.gate.chainId + ', block ' + report.gate.blockNumber +
       ', ' + (report.gate.registry ? 'registry ' + report.gate.registry.address : 'registry omitted') + '.',
     'Protected TCP/TLS observations ' + report.audit.attempts + ', ' + report.audit.unexpected +
       ' unexpected clearnet socket observations.',
-    'Live requests and policy events ' + report.totalRequests + ', routed ' + report.routedCount + '.',
+    'Total events ' + report.totalEvents + ', routed ' + report.routedCount + '.',
     'Echo comparisons used full IP addresses before any masking.', '',
     '| Service | Direct | Nym | Different |', '| --- | --- | --- | --- |',
     ...report.gate.echoes.map(row => '| ' + row.service + ' | ' + row.direct + ' | ' + row.nym + ' | yes |'),
@@ -165,7 +187,7 @@ export function renderMarkdown(report: RoutingReport) {
       'The redirect and hostile-agent checks ran in memory. No latency benchmarks were collected. ' +
       'Supply `--honeypot-url` for the full three-flow comparison.');
   } else {
-    lines.push('Times are in milliseconds. The compact JSON direct percentiles describe warm requests.', '',
+    lines.push('Nearest-rank percentiles use successful samples only. Times are in milliseconds. The compact JSON direct percentiles describe warm requests.', '',
       '| Flow | State | N per mode | OFF p50 | OFF p95 | OFF fail % | Nym p50 | Nym p95 | Nym fail % |',
       '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |');
   }
@@ -201,11 +223,13 @@ export async function writeReport(outDir: string, evidence: ReportEvidence, reda
   } catch (error) {
     // Preserve negative evidence, without fabricating percentages or IPs.
     const failure = error instanceof Error ? error.message : 'Incomplete verification';
-    proof = publicJson({ status: 'FAILED', failure, sdkVersions: sdkVersions(), ...evidence }, redact);
-    markdown = '# NullContact routing report - FAILED\n\n' + cell(failure) +
+    report = undefined;
+    proof = publicJson({ schemaVersion: 'routing-report-v2', status: 'FAILED', failure, sdkVersions: sdkVersions(), ...evidence }, redact);
+    markdown = '# NullContact routing report - FAILED\n\n' + cell(JSON.parse(proof).failure) +
       '. Check [proof.json](proof.json) for available evidence. No complete comparison was verified.\n';
   }
-  await writeFile(join(outDir, 'proof.json'), proof + '\n');
-  await writeFile(join(outDir, 'ROUTING-REPORT.md'), markdown);
+  const options = { flag: evidence.measurement ? 'wx' : 'w', mode: 0o600 };
+  await writeFile(join(outDir, 'proof.json'), proof + '\n', options);
+  await writeFile(join(outDir, 'ROUTING-REPORT.md'), markdown, options);
   return report?.status ?? 'FAILED';
 }

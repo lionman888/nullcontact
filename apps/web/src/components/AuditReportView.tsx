@@ -103,7 +103,7 @@ export function AuditReportView({ snap, t, onRedact, onToast }: AuditReportViewP
         </p>
 
         <dl className="kpis">
-          <div><dt>{t.repKpiTotal}</dt><dd>{r.totalRequests.toLocaleString('en-US')}</dd><p>{t.repKpiTotalSub}</p></div>
+          <div><dt>{t.repKpiTotal}</dt><dd>{r.totalEvents.toLocaleString('en-US')}</dd><p>{t.repKpiTotalSub}</p></div>
           <div><dt>{t.repKpiRouted}</dt><dd>{r.routedCount.toLocaleString('en-US')}</dd><p>{t.repKpiRoutedSub}</p></div>
           <div>
             <dt>{t.repKpiBypass}</dt>
@@ -188,6 +188,14 @@ export function AuditReportView({ snap, t, onRedact, onToast }: AuditReportViewP
         <section id="proof-b">
           <h3>(b) {t.repIpTitle}</h3>
           <p>{t.repIpDesc}</p>
+          {isLive && (
+            <div className="meta">
+              <span>{t.directObserver} / {r.directObserverStatus}</span>
+              <span>{t.protectedObserver} / {r.observerStatus}</span>
+              <span>{t.tunnelDownBlocked} / {r.tunnelDownBlocked === null ? '--' : r.tunnelDownBlocked ? t.yes : t.no}</span>
+              <span>{t.rotationVerified} / {r.rotationVerified === null ? '--' : r.rotationVerified ? t.yes : t.no}</span>
+            </div>
+          )}
           <div className="pair">
             <div className="panel">
               <div className="ins-badges"><b>{t.directBaseline}</b></div>

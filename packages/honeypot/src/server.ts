@@ -2,6 +2,12 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { isIP } from 'node:net';
 import { createHoneypotApp, type HoneypotApp, type HoneypotOptions } from './app.js';
 
+export type ConnectionEvent = { connectionId: number; timestampMs: number } & (
+  | { event: 'open' }
+  | { event: 'request'; endpoint: string }
+  | { event: 'close'; hadError: boolean }
+);
+
 export interface ServerOptions extends HoneypotOptions {
   host?: string;
   port?: number;
@@ -9,6 +15,8 @@ export interface ServerOptions extends HoneypotOptions {
   trustProxyHeaders?: boolean;
   /** Only trust a header overwritten by a controlled proxy on every request. */
   trustedProxyHeader?: 'none' | 'x-real-ip' | 'cf-connecting-ip';
+  /** Node TCP lifecycle only. Never exposed through the public observer. */
+  onConnectionEvent?: (event: ConnectionEvent) => void;
 }
 
 export interface HoneypotServer {
@@ -91,6 +99,34 @@ export async function startHoneypotServer(options: ServerOptions = {}): Promise<
       outgoing.end();
     }
   });
+  const { onConnectionEvent } = options;
+  if (onConnectionEvent) {
+    let sequence = 0;
+    const ids = new WeakMap<IncomingMessage['socket'], number>();
+    const known = new Set(['/health', '/agent-card.json', '/a2a', '/pixel.png']);
+    const emit = (event: ConnectionEvent) => {
+      try {
+        void Promise.resolve(onConnectionEvent(event)).catch(() => undefined);
+      } catch { /* Diagnostics must not interrupt the listener. */ }
+    };
+    server.on('connection', socket => {
+      const connectionId = ++sequence;
+      ids.set(socket, connectionId);
+      emit({ connectionId, timestampMs: Date.now(), event: 'open' });
+      socket.once('close', hadError => {
+        emit({ connectionId, timestampMs: Date.now(), event: 'close', hadError });
+      });
+    });
+    server.on('request', incoming => {
+      const connectionId = ids.get(incoming.socket);
+      if (connectionId === undefined) return;
+      const path = incoming.url?.split('?', 1)[0] ?? '';
+      emit({
+        connectionId, timestampMs: Date.now(), event: 'request',
+        endpoint: known.has(path) ? path : 'other',
+      });
+    });
+  }
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, host, () => {

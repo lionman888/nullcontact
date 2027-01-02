@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { AuditReportView } from './components/AuditReportView.js';
 import { CommandRail } from './components/CommandRail.js';
 import { EgressWaterfall } from './components/EgressWaterfall.js';
@@ -45,11 +45,13 @@ export function App() {
     document.documentElement.lang = lang;
   }, [lang]);
 
-  const runFromOverview = (mode: AppMode) => {
+  const runDemo = useCallback((mode: AppMode) => {
+    if (controller.getSnapshot().busy) return;
+    if (mode === 'LIVE_NYM' && !window.confirm(t.directConsent)) return;
     setShowOverview(false);
     controller.setView('console');
-    void controller.runFullDemo(mode);
-  };
+    void controller.runFullDemo(mode, mode === 'LIVE_NYM' ? { directBaseline: true } : undefined);
+  }, [controller, t]);
 
   const reset = () => {
     void controller.reset().then(applied => {
@@ -91,9 +93,8 @@ export function App() {
         reset();
         return;
       }
-      if (key === 'd' && !snap.busy) {
-        controller.setView('console');
-        void controller.runFullDemo();
+      if (key === 'd' && !event.repeat && !snap.busy) {
+        runDemo(snap.mode);
         return;
       }
       if (snap.view !== 'console') return;
@@ -117,7 +118,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [controller, snap.busy, snap.events, snap.filter, snap.selectedId, snap.view, t]);
+  }, [controller, runDemo, snap.mode, snap.busy, snap.events, snap.filter, snap.selectedId, snap.view, t]);
 
   const liveReady = snap.mode === 'LIVE_NYM' && snap.tunnel.phase === 'READY';
   const keepaliveAge = liveReady && snap.tunnel.lastKeepaliveAt
@@ -153,8 +154,8 @@ export function App() {
             <ProductOverview
               t={t}
               busy={Boolean(snap.busy)}
-              onRunLive={() => runFromOverview('LIVE_NYM')}
-              onRunQuickPreview={() => runFromOverview('OFFLINE_REPLAY')}
+              onRunLive={() => runDemo('LIVE_NYM')}
+              onRunQuickPreview={() => runDemo('OFFLINE_REPLAY')}
               onDismiss={() => setShowOverview(false)}
             />
           </div>
@@ -165,7 +166,7 @@ export function App() {
               snap={snap}
               t={t}
               onSelectObs={(id) => controller.selectItem(id)}
-              onRunDemo={() => void controller.runFullDemo()}
+              onRunDemo={() => runDemo(snap.mode)}
               onReset={reset}
             />
             <div className="bench">

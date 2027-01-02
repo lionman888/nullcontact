@@ -24,7 +24,6 @@ export interface UiFlowEvent extends EgressFlowEvent {
   responseText?: string;
   sanitizedText?: string;
   basis?: string;
-  observationId?: string | null;
 }
 
 export interface UiObservation extends HostileServerObservation {
@@ -50,14 +49,7 @@ export interface OutcomeBanner {
   link: MessageKey;
 }
 
-export interface A2aQuoteResult {
-  agent: string;
-  observedCallerIp: string;
-  observedAsn: string | null;
-  timestampMs: number;
-  rawJson: string;
-  verifiedSignature?: string | null;
-}
+export type ObserverStatus = 'IDLE' | 'OK' | 'UNAVAILABLE';
 
 export interface ConsoleSnapshot {
   mode: AppMode;
@@ -79,8 +71,13 @@ export interface ConsoleSnapshot {
   } | null;
   txLog: Partial<Record<ManagedTxRecord['txState'], number>>;
   rawTx: string | null;
-  quote: A2aQuoteResult | null;
-  busy: StepId | 'demo' | 'bootstrap' | 'baseline' | 'reset' | null;
+  observerStatus: ObserverStatus;
+  observerCardRunId: string | null;
+  directObserverStatus: ObserverStatus;
+  directRunId: string | null;
+  tunnelDownBlocked: boolean | null;
+  rotationVerified: boolean | null;
+  busy: StepId | 'demo' | 'baseline' | 'reset' | null;
   stepInfo: Partial<Record<StepId, StepState>>;
   outcome: OutcomeBanner | null;
   selectedId: string | null;

@@ -50,6 +50,97 @@ describe('protected egress', () => {
     } finally { await transport.killTunnel(); }
   });
 
+  it.each([300, 304, 305, 306, 399])('returns HTTP %d without classifying it as a redirect', async status => {
+    const send = vi.fn(async () => new Response(null, { status, headers: { Location: origin + '/more' } }));
+    const { transport, events } = fixture({ mixFetch: send });
+    await transport.bootstrap();
+    try {
+      const response = await transport.guardedFetch(origin);
+      expect(response.status).toBe(status);
+      expect(response.ok).toBe(false);
+      expect(send).toHaveBeenCalledOnce();
+      expect(events).toMatchObject([{ statusCode: status, verdict: 'ROUTED', evidenceSource: 'LOCALLY_OBSERVED' }]);
+    } finally { await transport.killTunnel(); }
+  });
+
+  it.each(['GET', 'POST', 'eth_call'] as const)('retries a stale %s once through the same Nym session', async method => {
+    vi.stubGlobal('fetch', vi.fn());
+    const error = method === 'POST' ? 'hyper error: operation was canceled' : 'operation was canceled';
+    const send = vi.fn(async (_url: string, init?: RequestInit) => {
+      const id = init?.body && JSON.parse(String(init.body)).id;
+      return Response.json({ jsonrpc: '2.0', id, result: 'ok' });
+    }).mockRejectedValueOnce(new Error(error));
+    const { transport, events, backends } = fixture({ mixFetch: send });
+    await transport.bootstrap();
+    try {
+      if (method === 'eth_call') {
+        expect(await transport.guardedJsonRpc(origin, { method })).toBe('ok');
+      } else {
+        const response = await transport.guardedFetch(origin + '/a2a?runId=demo', {
+          method, body: method === 'POST' ? JSON.stringify({ method: 'ping' }) : undefined,
+        });
+        expect(response.ok).toBe(true);
+      }
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
+      expect(backends).toHaveLength(1);
+      expect(events).toMatchObject([{
+        verdict: 'ROUTED', method, stalePoolRetry: { firstError: error }, sessionId: 1,
+      }]);
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+    } finally { await transport.killTunnel(); }
+  });
+
+  it.each(['eth_sendRawTransaction', 'eth_sendTransaction', 'unknown'])('never retries %s', async method => {
+    vi.stubGlobal('fetch', vi.fn());
+    const send = vi.fn(async () => { throw new Error('operation was canceled'); });
+    const { transport, events } = fixture({ mixFetch: send });
+    await transport.bootstrap();
+    try {
+      await expect(transport.guardedJsonRpc(origin + '/a2a', { method })).rejects.toThrow('operation was canceled');
+      expect(send).toHaveBeenCalledOnce();
+      await expect(transport.guardedFetch(origin + '/a2a', { method: 'POST', body: JSON.stringify({ method }) }))
+        .rejects.toThrow('operation was canceled');
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(events.every(e => e.verdict === 'UNVERIFIED' && !e.stalePoolRetry)).toBe(true);
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+    } finally { await transport.killTunnel(); }
+  });
+
+  it.each([
+    ['operation was canceled', 2], ['operation was canceled by caller', 1], ['operation timed out', 1],
+  ] as const)('limits %s to %i Nym dispatches and never falls back', async (message, attempts) => {
+    vi.stubGlobal('fetch', vi.fn());
+    const send = vi.fn(async () => { throw new Error(message); });
+    const { transport, events } = fixture({ mixFetch: send });
+    await transport.bootstrap();
+    try {
+      await expect(transport.guardedFetch(origin)).rejects.toThrow(message);
+      expect(send).toHaveBeenCalledTimes(attempts);
+      expect(events).toMatchObject([{ verdict: 'UNVERIFIED', statusCode: null }]);
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+    } finally { await transport.killTunnel(); }
+  });
+
+  it.each(['abort', 'shutdown'])('does not replay after %s between attempts', async action => {
+    const caller = new AbortController();
+    let ready = true;
+    const send = vi.fn(async () => {
+      if (action === 'abort') caller.abort();
+      else ready = false;
+      throw new Error('operation was canceled');
+    });
+    const { transport } = fixture({
+      mixFetch: send, async getTunnelState() { return { state: ready ? 'ready' : 'shutdown' }; },
+    });
+    await transport.bootstrap();
+    try {
+      await expect(transport.guardedFetch(origin, { signal: caller.signal })).rejects.toThrow();
+      expect(send).toHaveBeenCalledOnce();
+      if (action === 'shutdown') expect(transport.status.phase).toBe('FAILED');
+    } finally { await transport.killTunnel(); }
+  });
+
   it('reports caller cancellation and queue expiry as unverified and leaves active slots alone', async () => {
     vi.useFakeTimers();
     const send = vi.fn(() => new Promise<Response>(() => {}));

@@ -22,6 +22,8 @@ describe('visible evidence', () => {
     const row = replay.observations.find(o => o.mode === 'NYM_PROTECTED')!;
     const snap = {
       ...live,
+      observerStatus: 'OK' as const,
+      observerCardRunId: 'scoped-id',
       tunnel: { ...replay.tunnel, sessionId: 3, exitIp: '192.0.2.19', exitCountry: 'CH' },
       observations: [{ ...row, runId: 'scoped-id', userAgent: 'recorded-agent' }],
     };
@@ -37,7 +39,15 @@ describe('visible evidence', () => {
     expect(hero(replay)).not.toContain(t.safeBanner);
     const hit = { ...row, id: 'hit', endpoint: '/pixel.png' as const, trackingPixelHit: true };
     expect(hero({ ...snap, observations: [snap.observations[0]!, hit] })).not.toContain(t.safeBanner);
-    expect(inspector({ ...snap, selectedId: row.id })).toContain('HTTP status</dt><dd>--');
+    const logged = inspector({ ...snap, selectedId: 'scoped-id/' + row.id });
+    expect(logged).toContain('HTTP status</dt><dd>--');
+    expect(logged).toContain('Caller-claimed mode / NYM_PROTECTED');
+    expect(logged).not.toContain('ROUTED');
+    const unavailable = hero({ ...snap, observerStatus: 'UNAVAILABLE' });
+    expect(unavailable).toContain(t.observerUnavailable);
+    expect(unavailable).not.toContain(t.safeBanner);
+    expect(hero({ ...snap, observations: [{ ...snap.observations[0]!, method: 'POST', endpoint: '/a2a' }] }))
+      .not.toContain(t.safeBanner);
   });
 
   it('masks direct echo payloads and log entries by default, including nested text', () => {
@@ -63,6 +73,28 @@ describe('visible evidence', () => {
     expect(text).not.toContain('not sent');
     expect(inspector(snap)).toContain('407 ms');
     expect(inspector(snap)).not.toContain(t.noBytes);
+  });
+
+  it('does not label 304 or arbitrary 3xx responses as denied redirects', () => {
+    for (const statusCode of [304, 306, 399]) {
+      const event = { ...replay.events.at(-1)!, method: 'GET', statusCode, bytesOut: 10, latencyMs: 20 };
+      const snap = { ...live, events: [event] };
+      const text = renderToStaticMarkup(<EgressWaterfall snap={snap} t={t} nowMs={0} onFilter={noop} onSelect={noop} />);
+      expect(text).not.toContain(t.redirectDenied);
+      expect(text).not.toContain(t.notSent);
+    }
+  });
+
+  it('labels the Direct control at every live demo entry point in both locales', () => {
+    for (const messages of [t, zh]) {
+      const direct = messages === t ? 'Direct' : '\u76f4\u8fde';
+      for (const label of [messages.runFullDemo, messages.ovCtaLive, messages.awaitingHint, messages.directConsent]) {
+        expect(label).toContain(direct);
+      }
+      expect(messages.directConsent).toContain('IP');
+    }
+    expect(hero(live)).toContain(t.runFullDemo);
+    expect(hero(replay)).toContain(t.runReplayDemo);
   });
 
   it('shows the block only under the historical CLI hash and localizes inspector labels', () => {

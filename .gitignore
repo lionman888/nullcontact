@@ -8,3 +8,4 @@ coverage/
 ._*
 *.tsbuildinfo
 ui-prototypes/
+reports/runs/

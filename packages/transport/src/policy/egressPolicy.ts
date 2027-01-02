@@ -19,7 +19,6 @@ export class PayloadBudgetExceededError extends EgressPolicyError {}
 export class TunnelNotReadyError extends EgressPolicyError {}
 export class PrivacyDowngradeError extends EgressPolicyError {}
 export class RedirectBlockedError extends EgressPolicyError {
-  readonly redirectsBlocked = 1;
   constructor(readonly status: number) {
     super('Redirect follow-up denied (HTTP ' + status + '); 0 follow-up bytes sent');
   }

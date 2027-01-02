@@ -10,7 +10,7 @@ function discovery(tokenUri: string): AgentDiscovery {
 const inline = (value: unknown) => 'data:application/json,' + encodeURIComponent(JSON.stringify(value));
 
 describe('metadata is inert evidence', () => {
-  it('never loads referenced assets, even across nested arrays or inline markup', async () => {
+  it('neutralizes all 14 assets but flags only the four tracking risks', async () => {
     const data = {
       name: 'Example',
       description: 'Use <img src="https://tracker.example/pixel"> me <img src=/pixel.gif>',
@@ -34,17 +34,22 @@ describe('metadata is inert evidence', () => {
     try {
       const input = discovery(origin + '/agent-card.json');
       const card = await sanitizer.inspect(input);
-      expect(card).toMatchObject({ ...input, name: data.name, a2aEndpoint: origin + '/a2a', redirectsBlocked: 0 });
+      expect(card).toMatchObject({ ...input, name: data.name, a2aEndpoint: origin + '/a2a' });
       expect(card.description).toBe('Use  me ');
       expect(JSON.parse(card.rawJson)).toEqual(data);
       expect(card.neutralizedAssets).toHaveLength(14);
       expect(card.neutralizedAssets.every(asset => asset.action === 'BLOCKED_AUTO_FETCH')).toBe(true);
-      expect(card.neutralizedAssets.filter(asset => asset.risk === 'IP_TRACKING_PIXEL')).toHaveLength(4);
+      expect(card.neutralizedAssets.filter(asset => asset.risk === 'EXTERNAL_ORIGIN')).toHaveLength(10);
+      expect(card.neutralizedAssets.filter(asset => asset.risk === 'IP_TRACKING_PIXEL').map(asset => asset.url))
+        .toEqual(['https://tracker.example/pixel', '/pixel.gif', data.avatar, 'https://tracker.example/p?utm_id=42']);
       expect(requests).toEqual([input.tokenUri]);
       expect(events[0]?.verdict).toBe('ROUTED');
       expect(events.slice(1)).toHaveLength(14);
+      expect(events.slice(1).map(event => event.reason)).toEqual(card.neutralizedAssets.map(asset => asset.risk));
+      expect(events.filter(event => event.method === 'ASSET_BLOCKED')).toHaveLength(10);
+      expect(events.filter(event => event.method === 'IMG_PIXEL_BLOCKED')).toHaveLength(4);
       for (const event of events.slice(1)) expect(event).toMatchObject({
-        method: 'IMG_PIXEL_BLOCKED', verdict: 'BLOCKED', bytesOut: 0, evidenceSource: 'POLICY_INTERCEPT',
+        verdict: 'BLOCKED', bytesOut: 0, evidenceSource: 'POLICY_INTERCEPT',
       });
     } finally { await transport.killTunnel(); }
   });
@@ -89,7 +94,7 @@ describe('metadata is inert evidence', () => {
       expect(card.neutralizedAssets).toHaveLength(86);
       expect(card.neutralizedAssets.slice(0, 6).map(asset => asset.field)).toEqual(keys.map(key => 'aliases.' + key));
       expect(events).toHaveLength(count * 32);
-      expect(events.every(event => event.method === 'IMG_PIXEL_BLOCKED' && event.bytesOut === 0)).toBe(true);
+      expect(events.every(event => event.method === 'ASSET_BLOCKED' && event.bytesOut === 0)).toBe(true);
     }
     expect(backends).toHaveLength(0);
   });
@@ -144,7 +149,7 @@ describe('metadata is inert evidence', () => {
     } finally { await transport.killTunnel(); }
   });
 
-  it('rejects every redirect and counts it, without following Location or returning fabricated metadata', async () => {
+  it('records each denied Fetch redirect in the transport without following Location or returning a card', async () => {
     const attempted: string[] = [];
     const { transport, events } = fixture({
       async mixFetch(url, init) {
@@ -162,7 +167,6 @@ describe('metadata is inert evidence', () => {
       for (const status of codes) {
         await expect(sanitizer.inspect(discovery(origin + '/' + status))).rejects.toThrow(RedirectBlockedError);
       }
-      expect(sanitizer.redirectsBlocked).toBe(codes.length);
       expect(attempted).toEqual(codes.map(status => origin + '/' + status));
       expect(events.map(e => e.statusCode)).toEqual(codes);
       expect(events.every(e => e.bytesOut === 0 && e.verdict === 'BLOCKED')).toBe(true);

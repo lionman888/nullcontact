@@ -1,6 +1,6 @@
 import {
   DEFAULT_BSC_TESTNET_RPC_URL, DEFAULT_PAYLOAD_BUDGET_BYTES, DEFAULT_RPC_TIMEOUT_MS,
-  type EgressFlowEvent, type TunnelStatus,
+  isRedirectStatus, type EgressFlowEvent, type TunnelStatus,
 } from '@nullcontact/shared';
 import { createPublicClient, custom, type Chain, type PublicClient } from 'viem';
 import type { NymBackend, NymSocket } from '../backend/nymBackend.js';
@@ -50,6 +50,29 @@ export function isPostDispatchError(error: unknown): boolean {
 type Flow = EgressFlowEvent;
 type Work<T> = (backend: NymBackend, dispatch: () => void) => Promise<T>;
 type Prepare<T> = (flow: Flow) => Work<T> | Promise<Work<T>>;
+
+// Only replay reads and the read-only A2A fixture. Check the serialized method
+// as well as the flow label. Unknown methods, batches and writes fail closed.
+const rpcReads = new Set([
+  'eth_chainId', 'eth_blockNumber', 'eth_call', 'eth_estimateGas', 'eth_gasPrice',
+  'eth_getBalance', 'eth_getCode', 'eth_getLogs', 'eth_getStorageAt', 'eth_getTransactionCount',
+  'eth_getBlockByHash', 'eth_getBlockByNumber', 'eth_getTransactionByHash',
+  'eth_getTransactionReceipt', 'eth_feeHistory', 'eth_maxPriorityFeePerGas', 'net_version',
+]);
+
+function canRetry(flow: Flow, target: URL, init: RequestInit): boolean {
+  if (flow.protocol === 'HTTPS' && init.method?.toUpperCase() === 'GET') return true;
+  if (init.method?.toUpperCase() !== 'POST') return false;
+  const fixture = flow.protocol === 'HTTPS' && target.pathname === '/a2a';
+  if (init.body == null) return fixture;
+  if (typeof init.body !== 'string') return false;
+  try {
+    const body = JSON.parse(init.body);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return false;
+    if (flow.protocol === 'JSON_RPC') return body.method === flow.method && rpcReads.has(flow.method);
+    return fixture && (body.method === 'ping' || body.method === 'capabilities.quote' || !Object.keys(body).length);
+  } catch { return false; }
+}
 
 function location(url: string) {
   const parsed = URL.canParse(url) ? new URL(url) : null;
@@ -170,6 +193,9 @@ export class NullContactTransport {
   }
 
   get status(): TunnelStatus { return this.sessions.status; }
+  subscribeStatus(listener: (status: TunnelStatus) => void): () => void {
+    return this.sessions.subscribeStatus(listener);
+  }
   bootstrap() { return this.sessions.bootstrap(); }
   rotateSession(reason: string) { return this.sessions.rotateSession(reason); }
   killTunnel() { return this.sessions.killTunnel(); }
@@ -188,8 +214,9 @@ export class NullContactTransport {
   }
 
   interceptAsset(url: string, reason: string): void {
+    const method = reason === 'IP_TRACKING_PIXEL' ? 'IMG_PIXEL_BLOCKED' : 'ASSET_BLOCKED';
     this.emit({
-      ...eventFor(this.status.sessionId, url, 'IMG_PIXEL_BLOCKED', 'HTTPS', 'INSPECT'),
+      ...eventFor(this.status.sessionId, url, method, 'HTTPS', 'INSPECT'),
       verdict: 'BLOCKED', reason, evidenceSource: 'POLICY_INTERCEPT',
     });
   }
@@ -220,7 +247,7 @@ export class NullContactTransport {
         flow.reason = 'Frame queued by Nym. No peer acknowledgement available';
       } else {
         flow.verdict = 'ROUTED';
-        flow.reason = 'Response received via Nym backend';
+        flow.reason = flow.stalePoolRetry ? 'Response received after one Nym retry' : 'Response received via Nym backend';
       }
       return result;
     } catch (caught) {
@@ -277,9 +304,24 @@ export class NullContactTransport {
         await this.checkResolution(backend, target);
         dispatch();
         event.bytesOut = prepared.bytes;
-        const response = await backend.mixFetch(target.href, prepared.init);
+        const started = performance.now();
+        let response: Response;
+        try {
+          response = await backend.mixFetch(target.href, prepared.init);
+        } catch (error) {
+          // The archived SDK wraps the exact Hyper error with "hyper error: ".
+          const message = error instanceof Error ? error.message : error;
+          if ((message !== 'operation was canceled' && message !== 'hyper error: operation was canceled') ||
+              !canRetry(event, target, prepared.init)) throw error;
+          const firstLatencyMs = Math.round(performance.now() - started);
+          await this.sessions.verifyReady(event.sessionId, meta === this.probeMeta);
+          dispatch(); // Re-check lifetime, caller cancellation, deadline and session ID.
+          event.stalePoolRetry = { firstError: message, firstLatencyMs };
+          event.bytesOut += prepared.bytes;
+          response = await backend.mixFetch(target.href, prepared.init);
+        }
         event.statusCode = response.status;
-        if (response.status >= 300 && response.status < 400) throw new RedirectBlockedError(response.status);
+        if (isRedirectStatus(response.status)) throw new RedirectBlockedError(response.status);
         if (response.redirected || response.status === 0) throw new Error('Unverifiable response');
         const body = await readBoundedBody(response);
         event.bytesIn = body?.byteLength ?? 0;

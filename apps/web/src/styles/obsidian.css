@@ -2,44 +2,16 @@
 @font-face {
   font-family: "Inter";
   font-style: normal;
-  font-weight: 400;
+  font-weight: 400 600;
   font-display: swap;
   src: url("/fonts/inter-400.woff2") format("woff2");
 }
 @font-face {
-  font-family: "Inter";
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url("/fonts/inter-500.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Inter";
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url("/fonts/inter-600.woff2") format("woff2");
-}
-@font-face {
   font-family: "Geist Mono";
   font-style: normal;
-  font-weight: 400;
+  font-weight: 400 600;
   font-display: swap;
   src: url("/fonts/geist-mono-400.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Geist Mono";
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url("/fonts/geist-mono-500.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Geist Mono";
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url("/fonts/geist-mono-600.woff2") format("woff2");
 }
 
 /* ---------- Tokens (UI-A Obsidian Control Plane) ---------- */
@@ -274,6 +246,8 @@ main { flex: 1; }
 .panel-head .spacer { flex: 1; }
 
 /* ---------- Hostile server comparison ---------- */
+#hero .panel-head { flex-wrap: wrap; height: auto; min-height: 40px; padding-block: 6px; }
+#btn-demo, #btn-ov-live { height: auto; min-height: 28px; padding-block: 5px; white-space: normal; }
 .panes { display: grid; grid-template-columns: 1fr 1fr; }
 .pane { display: grid; grid-template-columns: 212px 1fr; gap: 0 20px; padding: 13px var(--pad) 12px; }
 .pane + .pane { border-left: 1px solid var(--line); }
@@ -336,6 +310,8 @@ button.entry[aria-pressed="true"] { background: var(--surface-3); box-shadow: in
 .result b { font-weight: 500; font-size: 12px; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
 .result .mono { flex: 1 1 0; font-size: 11px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; }
 .result button { flex: none; font-size: 12px; font-weight: 500; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+.result.awaiting { height: auto; min-height: 32px; padding-block: 6px; flex-wrap: wrap; row-gap: 4px; }
+.result.awaiting .mono { white-space: normal; flex-basis: min(100%, 320px); line-height: 16px; }
 .result button:hover { color: var(--ink-1); }
 
 /* Waterfall (60px Time | 34px Sess | 74px Stage | 1fr Request | 86px Verdict | 136px Latency | 92px Out/In) */
@@ -561,11 +537,15 @@ td.soft { color: var(--ink-2); }
   .ins-tabs { overflow-x: auto; }
   .ins-tabs button { flex: none; }
   .outcome { flex: 1; white-space: normal; }
-  .panel-head { height: auto; flex-wrap: wrap; padding: 9px 12px; }
+  .panel-head { height: auto; flex-wrap: wrap; padding: 9px var(--pad); }
   .pane { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .entry { grid-template-columns: 138px 40px 1fr; }
   .entry .t { display: none; }
   .flow-head, .flow-list { min-width: 760px; }
+  .plan-row { grid-template-columns: 1fr auto; gap: 6px; height: auto; padding-block: 10px; }
+  .plan-target { grid-column: 1 / -1; grid-row: 2; flex-direction: column; gap: 3px; white-space: normal; }
+  .plan-target b, .plan-target span { overflow-wrap: anywhere; line-height: 16px; max-width: 100%; }
+  .step + .step { border-left: 0; border-top: 1px solid var(--line); }
   .kpis { grid-template-columns: 1fr 1fr; }
   .limits li { grid-template-columns: minmax(0, 1fr); gap: 3px; }
   .statusbar .mono { display: none; }

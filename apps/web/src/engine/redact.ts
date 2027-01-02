@@ -6,7 +6,7 @@ export function operatorRedactor(snap: ConsoleSnapshot) {
   const ips = new Set([
     snap.directEchoIp,
     ...snap.events.filter(e => e.verdict === 'CLEARNET').map(e => e.exitIpObserved),
-    ...snap.observations.filter(o => o.mode === 'DIRECT_BASELINE').map(o => o.observedIp),
+    ...snap.observations.filter(o => o.sessionId === 0 || o.mode === 'DIRECT_BASELINE' || o.trackingPixelHit).map(o => o.observedIp),
   ]);
   const replacements = new Map<string, string>();
   if (snap.redact) {

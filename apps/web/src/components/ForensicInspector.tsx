@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { observationKey } from '../engine/observations.js';
 import { operatorRedactor } from '../engine/redact.js';
 import { DEFAULT_PAYLOAD_BUDGET_BYTES } from '@nullcontact/shared';
 import type { Messages } from '../i18n/messages.js';
@@ -39,7 +40,7 @@ export function ForensicInspector({ snap, t, onTab, onPayloadTab }: ForensicInsp
   };
 
   const selectedFlow = snap.events.find((e) => e.id === snap.selectedId) ?? null;
-  const selectedObs = snap.observations.find((o) => o.id === snap.selectedId) ?? null;
+  const selectedObs = snap.observations.find((o) => observationKey(o) === snap.selectedId) ?? null;
 
   const renderPolicySheet = () => (
     <div className="policy-sheet">
@@ -203,15 +204,13 @@ export function ForensicInspector({ snap, t, onTab, onPayloadTab }: ForensicInsp
   };
 
   const renderObs = (o: UiObservation) => {
-    const nym = o.mode === 'NYM_PROTECTED';
-    const verdict = nym ? 'ROUTED' : 'CLEARNET';
     const displayIp = mask(o.observedIp);
     const jsonText = mask(JSON.stringify({ ...o, observedIp: displayIp }, null, 2));
     const shortId = o.id.length > 10 ? o.id.slice(0, 8) : o.id;
     return (
       <>
         <div className="ins-badges">
-          <span className={'badge ' + verdict}>{verdict}</span>
+          <span className="prov">{o.sessionId ? t.protectedRun : t.directBaseline}</span>
           <span className="prov">{snap.mode === 'OFFLINE_REPLAY' ? t.simulated : t.serverObserved}</span>
           <button
             type="button"
@@ -224,13 +223,9 @@ export function ForensicInspector({ snap, t, onTab, onPayloadTab }: ForensicInsp
         </div>
         <h3 className="ins-title">{o.method} {o.endpoint}</h3>
         <p className="ins-url">{t.accessLog} / {new URL(snap.honeypotOrigin).host}</p>
-        <div className={'reason ' + verdict}>
-          <b>{nym ? t.serverSawExit : t.serverSawOperator}</b>
-          <span>
-            {nym
-              ? t.serverScope
-              : t.serverExposure}
-          </span>
+        <div className="reason UNVERIFIED">
+          <b>{t.callerMode} / {o.mode}</b>
+          <span>{t.serverScope}</span>
         </div>
         <dl className="facts">
           <div><dt>{t.sourceIp}</dt><dd>{displayIp}</dd></div>
@@ -286,7 +281,7 @@ export function ForensicInspector({ snap, t, onTab, onPayloadTab }: ForensicInsp
           <div className="wide"><dt>{t.owner}</dt><dd>{c.ownerAddress}</dd></div>
           <div className="wide"><dt>agentURI</dt><dd>{mask(c.tokenUri)}</dd></div>
           <div className="wide"><dt>{t.a2aEndpoint}</dt><dd>{mask(c.a2aEndpoint ?? t.none)}</dd></div>
-          <div><dt>{t.redirects}</dt><dd>{c.redirectsBlocked ? `${c.redirectsBlocked} ${t.denied}` : t.noRedirects}</dd></div>
+          <div><dt>{t.redirects}</dt><dd>{t.noRedirects}</dd></div>
           <div><dt>{t.assets}</dt><dd>{t.assetCount.replace('{n}', String(c.neutralizedAssets.length))}</dd></div>
         </dl>
         <div className="payload">

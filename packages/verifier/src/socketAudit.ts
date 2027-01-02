@@ -1,6 +1,7 @@
 import { syncBuiltinESMExports } from 'node:module';
 import { isIP, Socket } from 'node:net';
 import tls from 'node:tls';
+import { redactIp, type TunnelPhase } from '@nullcontact/shared';
 import { observeGatewayDirectory } from './gatewayDirectory.js';
 
 // Directory endpoints in the installed 0.3.7 smolmix distribution.
@@ -24,6 +25,7 @@ export function isIpAddress(value: string): boolean {
 
 export interface SocketObservation {
   timestampMs: number;
+  phase?: TunnelPhase;
   transport: 'TCP' | 'TLS';
   host: string;
   servername: string | null;
@@ -31,22 +33,73 @@ export interface SocketObservation {
   connected?: boolean;
   remoteAddress?: string | null;
   classification: 'NYM_ENTRY_OR_DIRECTORY' | 'UNEXPECTED_CLEARNET';
-  basis?: 'SDK_DIRECTORY' | 'ENTRY_PIN' | 'PINNED_ENTRY' | 'DIRECTORY_WSS' | 'UNLISTED';
+  basis?: 'SDK_DIRECTORY' | 'PINNED_ENTRY' | 'DIRECTORY_WSS' | 'UNLISTED';
 }
 
 export interface AuditOptions {
   protectedHosts: string[];
+  tunnelPhase?: () => TunnelPhase;
   /** Exact host:port pins. A bare host permits port 9001 only. */
   entryHosts?: string[];
 }
 
+function isVerifiedGateway(item: SocketObservation): boolean {
+  return item.connected === true && item.classification === 'NYM_ENTRY_OR_DIRECTORY' &&
+    (item.basis === 'DIRECTORY_WSS' || item.basis === 'PINNED_ENTRY');
+}
+
 export function hasVerifiedGateway(sockets: readonly SocketObservation[]): boolean {
-  return sockets.some(item => item.connected && item.classification === 'NYM_ENTRY_OR_DIRECTORY' &&
-    (item.basis === 'DIRECTORY_WSS' || item.basis === 'PINNED_ENTRY'));
+  return sockets.some(isVerifiedGateway);
 }
 
 function normalize(host: string): string {
   return host.toLowerCase().replace(/\.$/, '').replace(/^\[|\]$/g, '');
+}
+
+function redactDestination(host: string): string {
+  const name = normalize(host);
+  return isIpAddress(name) ? redactIp(name) : name;
+}
+
+// Diagnostic buckets partition unexpected observations. Bootstrap timing alone
+// does not establish gateway identity, a completed handshake or bytes sent.
+export function socketDiagnostics(observations: readonly SocketObservation[], protectedHosts: readonly string[]) {
+  const hosts = new Set(protectedHosts.map(normalize));
+  const gateways = new Map<string, string>();
+  const counts = {
+    protectedHostClearnetAttempts: 0,
+    protectedHostClearnetConnections: 0,
+    unverifiedGatewayHandshakeAttempts: 0,
+    otherUnexpectedAttempts: 0,
+    unexpectedClearnetCount: 0,
+  };
+  const summaries = observations.map(item => {
+    const destination = redactDestination(item.host);
+    // Count exact host:port pairs before redaction can collapse two prefixes.
+    if (isVerifiedGateway(item)) {
+      gateways.set(item.host + ':' + item.port, destination + ':' + item.port);
+    }
+    if (item.classification !== 'NYM_ENTRY_OR_DIRECTORY') {
+      counts.unexpectedClearnetCount++;
+      if (hosts.has(normalize(item.host)) || (item.servername && hosts.has(normalize(item.servername)))) {
+        counts.protectedHostClearnetAttempts++;
+        if (item.connected) counts.protectedHostClearnetConnections++;
+      } else if (item.phase === 'BOOTSTRAPPING' && item.basis === 'UNLISTED') {
+        counts.unverifiedGatewayHandshakeAttempts++;
+      } else {
+        counts.otherUnexpectedAttempts++;
+      }
+    }
+    return {
+      timestampMs: item.timestampMs, phase: item.phase ?? null, transport: item.transport,
+      destination, port: item.port,
+      servername: item.servername && redactDestination(item.servername),
+      classification: item.classification, basis: item.basis ?? null, connected: item.connected ?? null,
+    };
+  });
+  return {
+    ...counts, observations: summaries, verifiedGatewayCount: gateways.size, connectedGateways: [...gateways.values()],
+  };
 }
 
 function entryPin(pin: string) {
@@ -86,6 +139,7 @@ export class SocketAudit {
   private readonly pins = new Map<string, Set<number>>();
   private readonly gateways = new Set<string>();
   private readonly protectedHosts: Set<string>;
+  private readonly tunnelPhase?: () => TunnelPhase;
   private restore?: () => void;
 
   constructor(options: AuditOptions) {
@@ -96,11 +150,16 @@ export class SocketAudit {
       this.pins.set(host, ports);
     }
     this.protectedHosts = new Set(options.protectedHosts.map(normalize));
+    this.tunnelPhase = options.tunnelPhase;
   }
 
   get passed(): boolean {
     return hasVerifiedGateway(this.observations) &&
       this.observations.every(item => item.classification === 'NYM_ENTRY_OR_DIRECTORY');
+  }
+
+  get diagnostics() {
+    return socketDiagnostics(this.observations, [...this.protectedHosts]);
   }
 
   private classify(item: SocketObservation): void {
@@ -118,7 +177,7 @@ export class SocketAudit {
 
   private record(transport: SocketObservation['transport'], args: unknown[]) {
     const item: SocketObservation = {
-      timestampMs: Date.now(), transport, ...destination(args),
+      timestampMs: Date.now(), phase: this.tunnelPhase?.(), transport, ...destination(args),
       classification: 'UNEXPECTED_CLEARNET', basis: 'UNLISTED', connected: false, remoteAddress: null,
     };
     this.classify(item);
@@ -187,10 +246,10 @@ export class SocketAudit {
   }
 
   assertClean(): void {
-    const unexpected = this.observations.filter(item => item.classification === 'UNEXPECTED_CLEARNET');
+    const unexpected = this.observations.filter(item => item.classification !== 'NYM_ENTRY_OR_DIRECTORY');
     if (unexpected.length) {
       throw new Error('Unexpected clearnet target(s): ' +
-        [...new Set(unexpected.map(item => item.host + ':' + item.port))].join(', '));
+        [...new Set(unexpected.map(item => redactDestination(item.host) + ':' + item.port))].join(', '));
     }
     if (!hasVerifiedGateway(this.observations)) {
       throw new Error('No verified Nym gateway connection observed. Audit inconclusive.');

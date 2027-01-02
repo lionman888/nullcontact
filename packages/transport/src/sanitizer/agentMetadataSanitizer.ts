@@ -1,5 +1,5 @@
 import type { SanitizedAgentCard } from '@nullcontact/shared';
-import { EgressPolicyError, RedirectBlockedError, type InspectionGrant } from '../policy/egressPolicy.js';
+import { EgressPolicyError, type InspectionGrant } from '../policy/egressPolicy.js';
 import type { NullContactTransport } from '../transport/nullContactTransport.js';
 
 export type AgentDiscovery = Pick<SanitizedAgentCard,
@@ -96,7 +96,6 @@ function plainText(value: unknown): string {
 }
 
 export class AgentMetadataSanitizer {
-  private denied = 0;
   private readonly demoOrigins = new Set<string>();
 
   constructor(private readonly transport: NullContactTransport, options: AgentMetadataSanitizerOptions = {}) {
@@ -117,24 +116,17 @@ export class AgentMetadataSanitizer {
     return {};
   }
 
-  get redirectsBlocked(): number { return this.denied; }
-
   async inspect(discovery: AgentDiscovery, inspectionGrant?: InspectionGrant): Promise<SanitizedAgentCard> {
     const { tokenUri } = discovery;
     let rawJson: string;
     if (/^data:/i.test(tokenUri)) {
       rawJson = inlineJson(tokenUri);
     } else {
-      try {
-        const response = await this.transport.guardedFetch(tokenUri, {
-          headers: { Accept: 'application/json', ...this.demoHeaders(tokenUri) },
-        }, { flowStage: 'INSPECT', inspectionGrant });
-        if (!response.ok) throw new Error('Metadata HTTP status ' + response.status);
-        rawJson = new TextDecoder('utf-8', { fatal: true }).decode(await response.arrayBuffer());
-      } catch (error) {
-        if (error instanceof RedirectBlockedError) this.denied++;
-        throw error;
-      }
+      const response = await this.transport.guardedFetch(tokenUri, {
+        headers: { Accept: 'application/json', ...this.demoHeaders(tokenUri) },
+      }, { flowStage: 'INSPECT', inspectionGrant });
+      if (!response.ok) throw new Error('Metadata HTTP status ' + response.status);
+      rawJson = new TextDecoder('utf-8', { fatal: true }).decode(await response.arrayBuffer());
     }
     if (new TextEncoder().encode(rawJson).length > limit) throw new RangeError('Metadata too large');
     const card: unknown = JSON.parse(rawJson);
@@ -157,7 +149,7 @@ export class AgentMetadataSanitizer {
     }
     return {
       ...discovery, name: plainText(card.name), description: plainText(card.description),
-      a2aEndpoint, neutralizedAssets, redirectsBlocked: 0, rawJson,
+      a2aEndpoint, neutralizedAssets, rawJson,
     };
   }
 }

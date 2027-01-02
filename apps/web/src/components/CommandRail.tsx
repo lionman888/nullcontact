@@ -75,7 +75,7 @@ export function CommandRail({ snap, t, onRunStep, onToggleTimeout, onOpenOutcome
         );
       })}
 
-      <div className="result" id="outcome" aria-live="polite">
+      <div className={outcome ? 'result' : 'result awaiting'} id="outcome" aria-live="polite">
         {outcome ? (
           <>
             <span className={'badge ' + (outcome.verdict ?? 'UNVERIFIED')}>
@@ -95,7 +95,7 @@ export function CommandRail({ snap, t, onRunStep, onToggleTimeout, onOpenOutcome
             <span className="badge UNVERIFIED">{t.stateReady}</span>
             <b>{t.awaitingFirstContact}</b>
             <span className="mono">
-              {t.awaitingHint.replace('{id}', snap.agentId)}
+              {(snap.mode === 'LIVE_NYM' ? t.awaitingHint : t.runReplayDemo).replace('{id}', snap.agentId)}
             </span>
           </>
         )}

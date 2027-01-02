@@ -53,6 +53,22 @@ absent the peer is unknown. Neither runtime performs an external ASN lookup.
 - `GET /echo` reports the current peer without creating a hostile event.
   `GET /redirect-trap` returns a redirect, and only fetching the target
   creates a pixel observation.
-- `/a2a` echoes JSON requests including ping, quote and inspect. Its 64 KiB
+- `/a2a` is an A2A-style JSON interaction fixture. It echoes requests
+  including ping, quote and inspect, with no protocol version claim. Its 64 KiB
   receive cap is independent of the transport's smaller upload limit.
   It does not execute agent actions or issue binding quotes.
+
+## Controlled idle experiments
+
+Set `LOG_CONNECTION_LIFECYCLE=true` only for a controlled Node test. The CLI
+prints JSON lines for TCP open, HTTP request and TCP close with millisecond
+timestamps and a process-local connection number. Request labels are limited
+to `/health`, `/agent-card.json`, `/a2a`, `/pixel.png` or `other`. No peer
+address, query, run ID, headers or body is included in those lines. Keep the
+logs private because timing can correlate activity across requests.
+
+Compare close times and first-attempt POST results across separate runs with
+different idle durations. A later `HEAD /health` checks origin availability
+only and may use a new connection. Behind a reverse proxy these events cover
+only the proxy-to-Node connection. Establishing when the public connection
+closed requires evidence at the proxy. Worker deployments lack these Node hooks.

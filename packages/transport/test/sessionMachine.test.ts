@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  createNymViemTransport, JsonRpcError, PayloadBudgetExceededError, StaleSessionError,
+  createNymViemTransport, createRealNymBackend, JsonRpcError, PayloadBudgetExceededError, StaleSessionError,
   TunnelNotReadyError, TunnelSessionManager, type NymSocket, type TunnelState,
 } from '../src/index.js';
 import { fixture, origin } from './fixture.js';
@@ -73,6 +73,66 @@ describe('reloadable Nym sessions', () => {
     await transport.killTunnel();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(calls).toHaveLength(2);
+  });
+
+  it('publishes the first keepalive immediately and isolates each status subscriber', async () => {
+    vi.useFakeTimers();
+    const { transport } = fixture();
+    transport.subscribeStatus(status => { status.phase = 'FAILED'; throw new Error('broken observer'); });
+    transport.subscribeStatus(async () => { throw new Error('rejected observer'); });
+    const received = vi.fn();
+    const unsubscribe = transport.subscribeStatus(received);
+    await transport.bootstrap();
+    expect(received).toHaveBeenLastCalledWith(expect.objectContaining({ phase: 'READY', lastKeepaliveAt: null }));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(received).toHaveBeenLastCalledWith(expect.objectContaining({ phase: 'READY', lastKeepaliveAt: Date.now() }));
+    await transport.guardedFetch(origin);
+    expect(received).toHaveBeenCalledWith(expect.objectContaining({ activeInFlight: 1 }));
+    expect(received).toHaveBeenLastCalledWith(expect.objectContaining({ activeInFlight: 0 }));
+    unsubscribe();
+    received.mockClear();
+    await transport.killTunnel();
+    expect(received).not.toHaveBeenCalled();
+  });
+
+  it('ends a stalled verifier window and refuses to reuse the same SDK realm (#7548)', async () => {
+    vi.useFakeTimers();
+    const dispatched = Promise.withResolvers<void>();
+    const setupMixTunnel = vi.fn(async () => {});
+    const disconnectMixTunnel = vi.fn(async () => {});
+    const mixFetch = vi.fn(() => {
+      dispatched.resolve();
+      return new Promise<Response>(() => {});
+    });
+    vi.doMock('@nymproject/mix-tunnel', () => ({
+      setupMixTunnel, disconnectMixTunnel, getTunnelState: async () => ({ state: 'ready' }),
+    }));
+    vi.doMock('@nymproject/mix-websocket', () => ({ MixWebSocket: class {} }));
+    vi.doMock('@nymproject/mix-fetch', () => ({ mixFetch }));
+    const { transport } = fixture({}, { backendFactory: createRealNymBackend });
+    const phases: string[] = [];
+    transport.subscribeStatus(status => phases.push(status.phase));
+    try {
+      await transport.bootstrap();
+      const pending = expect(transport.guardedFetch(origin, { method: 'POST', body: '{}' }, { timeoutMs: 50 }))
+        .rejects.toMatchObject({ name: 'TimeoutError' });
+      await dispatched.promise;
+      await vi.advanceTimersByTimeAsync(50);
+      await pending;
+      expect(transport.status).toMatchObject({ sessionId: 1, phase: 'FAILED' });
+      expect(phases.slice(-2)).toEqual(['DEGRADED', 'FAILED']);
+      await expect(transport.guardedFetch(origin)).rejects.toThrow(TunnelNotReadyError);
+      await expect(transport.rotateSession('manual retry')).rejects.toThrow(/fresh worker/);
+      expect(transport.status.phase).toBe('FAILED');
+      expect(mixFetch).toHaveBeenCalledOnce();
+      expect(setupMixTunnel).toHaveBeenCalledOnce();
+      expect(disconnectMixTunnel).toHaveBeenCalledOnce();
+    } finally {
+      await transport.killTunnel();
+      vi.doUnmock('@nymproject/mix-fetch');
+      vi.doUnmock('@nymproject/mix-websocket');
+      vi.doUnmock('@nymproject/mix-tunnel');
+    }
   });
 
   it('tolerates a transient keepalive error but fails closed on SDK exit_silent', async () => {

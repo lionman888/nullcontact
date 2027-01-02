@@ -32,6 +32,7 @@ export class TunnelSessionManager {
   private state = initialStatus(0);
   private backend?: NymBackend;
   private timer?: ReturnType<typeof setInterval>;
+  private readonly statusListeners = new Set<(status: TunnelStatus) => void>();
   private readonly queue: Waiter[] = [];
   private readonly factory: NymBackendFactory;
   private readonly settings: SetupMixTunnelOpts;
@@ -59,6 +60,19 @@ export class TunnelSessionManager {
 
   get status(): TunnelStatus { return { ...this.state }; }
   get sessionSignal(): AbortSignal { return this.lifetime.signal; }
+
+  subscribeStatus(listener: (status: TunnelStatus) => void): () => void {
+    this.statusListeners.add(listener);
+    return () => { this.statusListeners.delete(listener); };
+  }
+
+  private publish(): void {
+    for (const listener of this.statusListeners) {
+      try {
+        void Promise.resolve(listener(this.status)).catch(() => undefined);
+      } catch { /* A failed observer cannot change session control flow. */ }
+    }
+  }
 
   bootstrap(): Promise<TunnelStatus> { return this.start('BOOTSTRAPPING'); }
 
@@ -89,6 +103,7 @@ export class TunnelSessionManager {
         }
       });
     }
+    if (this.state.phase === 'FAILED') this.publish();
     return this.teardown;
   }
 
@@ -100,7 +115,11 @@ export class TunnelSessionManager {
   private async setup(session: TunnelStatus, cleanup: Promise<void>): Promise<void> {
     await cleanup;
     this.assertCurrent(session);
-    session.phase = 'BOOTSTRAPPING';
+    if (session.phase !== 'BOOTSTRAPPING') {
+      session.phase = 'BOOTSTRAPPING';
+      this.publish();
+      this.assertCurrent(session);
+    }
     const backend = this.backend = this.factory();
     await backend.setupMixTunnel(secureTunnelOptions(this.settings));
     this.assertCurrent(session);
@@ -125,11 +144,13 @@ export class TunnelSessionManager {
         this.bootstrapTimeoutMs);
     });
     try {
+      this.publish();
       await Promise.race([this.setup(session, cleanup), deadline]);
       this.assertCurrent(session);
       session.phase = 'READY';
       session.bootstrapMs = Math.round(performance.now() - started);
       this.armKeepalive(session);
+      this.publish();
       return this.status;
     } catch (error) {
       this.assertCurrent(session);
@@ -147,10 +168,14 @@ export class TunnelSessionManager {
     if (this.state !== session || session.phase !== 'READY') return;
     session.phase = 'DEGRADED';
     clearInterval(this.timer);
+    this.publish();
     queueMicrotask(() => {
       // Do not undo a concurrent kill or replace a newer session.
       if (this.state === session && session.phase === 'DEGRADED') {
-        void this.rotateSession(reason).catch(() => { /* start() fails closed. */ });
+        // Only isolated backends can replace their own worker. A verifier
+        // window uses the SDK directly so its supervisor must start a new one.
+        if (this.backend?.requiresFreshRealm) void this.killTunnel();
+        else void this.rotateSession(reason).catch(() => { /* start() fails closed. */ });
       }
     });
   }
@@ -178,6 +203,7 @@ export class TunnelSessionManager {
         if (session === this.state && session.phase === 'READY') {
           session.lastKeepaliveAt = Date.now();
           this.failures = 0;
+          this.publish();
         }
       } catch {
         if (session === this.state && session.phase === 'READY' && ++this.failures >= this.maxKeepaliveFailures) {
@@ -202,16 +228,34 @@ export class TunnelSessionManager {
     }
   }
 
+  // Recheck the same SDK session before a second dispatch, without acquiring
+  // another concurrency slot or extending the caller's deadline.
+  async verifyReady(id: number, probe = false): Promise<void> {
+    this.assertReady(id);
+    const state = await this.backend!.getTunnelState().catch(() => null);
+    this.assertReady(id);
+    if (state?.state !== 'ready') {
+      const unavailable = new TunnelNotReadyError('Nym state is ' + (state?.state ?? 'unavailable'));
+      if (state || !probe) {
+        this.state.phase = 'FAILED';
+        await this.detach(unavailable);
+      }
+      throw unavailable;
+    }
+  }
+
   observeExit(sessionId: number, ip: string, country: string | null): void {
     this.assertReady(sessionId);
     this.state.exitIp = ip;
     this.state.exitCountry = country;
+    this.publish();
   }
 
   private async acquire(session: TunnelStatus, signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted();
     if (session.activeInFlight < session.maxConcurrent) {
       session.activeInFlight++;
+      this.publish();
       return;
     }
     await new Promise<void>((resolve, reject) => {
@@ -246,17 +290,7 @@ export class TunnelSessionManager {
       this.assertCurrent(session);
       this.assertReady();
       signal?.throwIfAborted();
-      const state = await backend.getTunnelState().catch(() => null);
-      this.assertCurrent(session);
-      if (state?.state !== 'ready') {
-        const unavailable = new TunnelNotReadyError('Nym state is ' + (state?.state ?? 'unavailable'));
-        if (state || !probe) {
-          session.phase = 'FAILED';
-          await this.detach(unavailable);
-        }
-        throw unavailable;
-      }
-      this.assertReady();
+      await this.verifyReady(session.sessionId, probe);
       signal?.throwIfAborted();
       const result = await work(backend);
       this.assertCurrent(session);
@@ -271,7 +305,10 @@ export class TunnelSessionManager {
       if (!probe && session === this.state && backend === this.backend) {
         const next = this.queue.shift();
         if (next) next.resume();
-        else session.activeInFlight--;
+        else {
+          session.activeInFlight--;
+          this.publish();
+        }
       }
     }
   }

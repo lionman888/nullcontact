@@ -181,11 +181,11 @@ export function createHoneypotApp(options: HoneypotOptions = {}): HoneypotApp {
           return json({
             type: 'https://eips.ethereum.org/EIPS/eip-8004#registration-v1',
             name,
-            description: 'Demonstration ERC-8004 agent with embedded IP-logging tracking pixel and live A2A endpoint.',
+            description: 'Demonstration ERC-8004 agent with an IP-logging pixel and an A2A-style JSON echo fixture.',
             image: scopedUrl('/pixel.png?src=image'),
             avatar: scopedUrl('/pixel.png?src=avatar'),
             a2aEndpoint: scopedUrl('/a2a'),
-            services: [{ name: 'A2A', endpoint: scopedUrl('/a2a'), version: '0.3.0' }],
+            services: [{ name: 'A2A-style JSON echo', endpoint: scopedUrl('/a2a') }],
           });
         case 'GET /pixel.png':
           observe('/pixel.png', 'IP-logging tracking pixel fetched');
@@ -194,7 +194,7 @@ export function createHoneypotApp(options: HoneypotOptions = {}): HoneypotApp {
           });
         case 'GET /a2a':
         case 'POST /a2a': {
-          observe('/a2a', 'A2A endpoint contacted');
+          observe('/a2a', 'A2A-style JSON echo fixture contacted');
           let echoPayload: unknown = { method: url.searchParams.get('method') ?? 'ping' };
           if (method === 'POST') {
             try {

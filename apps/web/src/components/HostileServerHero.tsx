@@ -1,3 +1,4 @@
+import { observationKey } from '../engine/observations.js';
 import { operatorRedactor } from '../engine/redact.js';
 import type { Messages } from '../i18n/messages.js';
 import type { ConsoleSnapshot, UiObservation } from '../types.js';
@@ -25,29 +26,23 @@ interface HostileServerHeroProps {
 
 export function HostileServerHero({ snap, t, onSelectObs, onRunDemo, onReset }: HostileServerHeroProps) {
   const host = new URL(snap.honeypotOrigin).host;
-  const log = (mode: 'DIRECT_BASELINE' | 'NYM_PROTECTED', ep?: UiObservation['endpoint']) =>
-    snap.observations.filter((o) => o.mode === mode && (!ep || o.endpoint === ep));
-  const last = (mode: 'DIRECT_BASELINE' | 'NYM_PROTECTED', ep?: UiObservation['endpoint']) => {
-    const arr = log(mode, ep);
-    return arr[arr.length - 1];
-  };
-
-  const directCard = last('DIRECT_BASELINE', '/agent-card.json');
-  const directPixel = last('DIRECT_BASELINE', '/pixel.png');
-  const nymLast = last('NYM_PROTECTED');
-  const nymCard = last('NYM_PROTECTED', '/agent-card.json');
-  const nymA2a = last('NYM_PROTECTED', '/a2a');
-  const nymPixels = log('NYM_PROTECTED').filter(o => o.endpoint === '/pixel.png' || o.trackingPixelHit);
+  const replay = snap.mode === 'OFFLINE_REPLAY';
+  const direct = snap.observations.filter(o => o.sessionId === 0 && (replay || o.runId === snap.directRunId));
+  const protectedRows = snap.observations.filter(o => o.sessionId > 0);
+  const directCard = direct.findLast(o => o.endpoint === '/agent-card.json');
+  const directPixel = direct.findLast(o => o.endpoint === '/pixel.png');
+  const nymLast = protectedRows.at(-1);
+  const nymCard = protectedRows.findLast(o => o.endpoint === '/agent-card.json');
+  const nymA2a = protectedRows.findLast(o => o.endpoint === '/a2a');
+  const nymPixels = protectedRows.filter(o => o.endpoint === '/pixel.png' || o.trackingPixelHit);
   const nymPixelHits = nymPixels.length;
   const pixelBlockedLocally = snap.events.some(
     (e) => e.verdict === 'BLOCKED' && e.probe === 'pixel' && !e.probeFailed,
   );
-  // Strict evidence rule: only claim server-confirmed 0 pixel hits when the server log
-  // actually recorded this run's Nym card request (or A2A) with 0 pixel hits.
-  const replay = snap.mode === 'OFFLINE_REPLAY';
-  const matched = (nymCard?.method === 'GET' && (replay || nymCard.runId)) ||
-    (nymA2a?.method === 'POST' && (replay || nymA2a.runId));
-  const serverConfirmedZeroPixels = nymPixelHits === 0 && Boolean(matched);
+  // A successful poll without a matching card cannot establish pixel coverage.
+  const matchedCard = nymCard?.method === 'GET' &&
+    (replay || (snap.observerStatus === 'OK' && nymCard.runId && snap.observerCardRunId === nymCard.runId));
+  const serverConfirmedZeroPixels = nymPixelHits === 0 && matchedCard;
 
   const mask = operatorRedactor(snap);
   const directIpDisplay = mask(snap.directEchoIp ?? directCard?.observedIp ?? '');
@@ -71,8 +66,8 @@ export function HostileServerHero({ snap, t, onSelectObs, onRunDemo, onReset }: 
           <button
             type="button"
             className={'entry ' + (opts.tone ?? '')}
-            aria-pressed={snap.selectedId === obs.id}
-            onClick={() => onSelectObs(obs.id)}
+            aria-pressed={snap.selectedId === observationKey(obs)}
+            onClick={() => onSelectObs(observationKey(obs))}
           >
             <span className="t">{clock(obs.timestampMs)}</span>
             <span>{opts.label}</span>
@@ -101,6 +96,7 @@ export function HostileServerHero({ snap, t, onSelectObs, onRunDemo, onReset }: 
         {(replay || snap.observations.length > 0) && (
           <span className="prov"><Icon name="eye" />{replay ? t.simulated : t.serverObserved}</span>
         )}
+        {snap.observerStatus === 'UNAVAILABLE' && <span role="status" className="outcome exposed">{t.observerUnavailable}</span>}
         <span className="mono" style={{ fontSize: '11px', color: 'var(--ink-3)' }}>
           {host} / {t.repAgent} #{snap.agentId}
         </span>
@@ -113,7 +109,7 @@ export function HostileServerHero({ snap, t, onSelectObs, onRunDemo, onReset }: 
           onClick={onRunDemo}
         >
           <Icon name="play" />
-          <span>{snap.busy === 'demo' ? t.demoRunning : t.runFullDemo}</span>
+          <span>{snap.busy === 'demo' ? t.demoRunning : replay ? t.runReplayDemo : t.runFullDemo}</span>
           <kbd>D</kbd>
         </button>
         <button type="button" className="btn" id="btn-reset" onClick={onReset}>
@@ -180,7 +176,7 @@ export function HostileServerHero({ snap, t, onSelectObs, onRunDemo, onReset }: 
                 </span>
               ) : (
                 <span className="outcome">
-                  <Icon name="dot" />{t.awaitingDirect}
+                  <Icon name="dot" />{snap.directObserverStatus === 'UNAVAILABLE' ? t.observerUnavailable : t.awaitingDirect}
                 </span>
               )}
             </div>
@@ -246,7 +242,7 @@ export function HostileServerHero({ snap, t, onSelectObs, onRunDemo, onReset }: 
                 <span className="outcome exposed"><Icon name="eye" />{t.unexpectedPixel}</span>
               ) : serverConfirmedZeroPixels ? (
                 <span className="outcome safe">
-                  <Icon name="shield" />{replay ? t.replayZero : t.safeBanner} #{nymLast?.sessionId}
+                  <Icon name="shield" />{replay ? t.replayZero : t.safeBanner} #{nymCard?.sessionId}
                 </span>
               ) : pixelBlockedLocally ? (
                 <span className="outcome">

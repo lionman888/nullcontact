@@ -4,7 +4,7 @@ import { decodeFunctionData, encodeFunctionResult } from 'viem';
 import { redactIp, type EgressFlowEvent, type HostileServerObservation } from '@nullcontact/shared';
 import type { NymBackend } from '@nullcontact/transport';
 import { createHoneypotApp } from '../src/app.js';
-import { startHoneypotServer, type ServerOptions } from '../src/server.js';
+import { startHoneypotServer, type ConnectionEvent, type ServerOptions } from '../src/server.js';
 import worker from '../src/worker.js';
 
 async function listen(options: ServerOptions = {}) {
@@ -24,6 +24,28 @@ async function observations(url: string, redact = false): Promise<Observations> 
 }
 
 describe('local hostile agent', () => {
+  it('records opt-in Node connection lifetimes without exposing identifiers or request details', async () => {
+    const events: ConnectionEvent[] = [];
+    const closed = Promise.withResolvers<void>();
+    const url = await listen({
+      onConnectionEvent(event) {
+        events.push(event);
+        if (event.event === 'close') closed.resolve();
+      },
+    });
+    const response = await fetch(url + '/a2a?runId=private_run', {
+      method: 'POST', body: '{"message":"private_payload"}', headers: { Connection: 'close' },
+    });
+    expect(response.status).toBe(200);
+    await response.text();
+    await closed.promise;
+    expect(events).toEqual([
+      { connectionId: 1, timestampMs: expect.any(Number), event: 'open' },
+      { connectionId: 1, timestampMs: expect.any(Number), event: 'request', endpoint: '/a2a' },
+      { connectionId: 1, timestampMs: expect.any(Number), event: 'close', hadError: false },
+    ]);
+  });
+
   it('caps the default buffer at 200 events and resets an unprotected demo', async () => {
     const app = createHoneypotApp();
     const request = (path: string, method = 'GET') =>
@@ -45,8 +67,9 @@ describe('local hostile agent', () => {
       image: url + '/pixel.png?src=image',
       avatar: url + '/pixel.png?src=avatar',
       a2aEndpoint: url + '/a2a',
-      services: [{ name: 'A2A', endpoint: url + '/a2a', version: '0.3.0' }],
+      services: [{ name: 'A2A-style JSON echo', endpoint: url + '/a2a' }],
     });
+    expect(card.services[0]).not.toHaveProperty('version');
     expect((await observations(url)).observations).toHaveLength(1);
     const pixel = await fetch(card.image);
     expect(pixel.headers.get('Content-Type')).toBe('image/png');

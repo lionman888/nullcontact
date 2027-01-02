@@ -1,10 +1,13 @@
 import { createHash } from 'node:crypto';
 import { parentPort, workerData } from 'node:worker_threads';
-import { type EgressFlowEvent } from '@nullcontact/shared';
+import { BSC_TESTNET_CHAIN_ID, type EgressFlowEvent } from '@nullcontact/shared';
 import { Erc8004Client, type NullContactTransport } from '@nullcontact/transport';
-import { describe, echoes, type LiveConfig } from './config.js';
-import { readSoakObserver } from './soakEvidence.js';
-import { hasVerifiedGateway, isIpAddress } from './socketAudit.js';
+import { describe, echoes, endpoints, type LiveConfig } from './config.js';
+import {
+  checkSoakChain, failureDispatch, readSoakObserver, runProbe, unavailableObserver,
+  type ExpectedRequests, type ObserverSummary,
+} from './soakEvidence.js';
+import { hasVerifiedGateway, isIpAddress, socketDiagnostics } from './socketAudit.js';
 import { withNym, type Evidence } from './window.js';
 
 export interface SoakSession1Job {
@@ -14,6 +17,7 @@ export interface SoakSession1Job {
   runId: string;
   cycles: number;
   idleSec: number;
+  postIdleHealth: boolean;
   rawDirectIp: string | null;
   fpSalt: string;
 }
@@ -25,6 +29,7 @@ export interface SoakSession2Job {
   runId: string;
   rawDirectIp: string | null;
   session1ExitFp: string | null;
+  expected: ExpectedRequests;
   fpSalt: string;
 }
 
@@ -38,13 +43,16 @@ export interface CycleMetric {
   a2aMs: number | null;
   totalMs: number;
   neutralizedAssets: number;
+  // Applies only to the failing operation, never to the entire cycle.
+  failureDispatch: ReturnType<typeof failureDispatch> | null;
   error: string | null;
 }
 
 export interface BypassMetric {
   kind: 'DISALLOWED_DESTINATION' | 'OVERSIZED_PAYLOAD' | 'REDIRECT' | 'TUNNEL_DOWN';
-  verdict: EgressFlowEvent['verdict'] | 'ERROR';
-  bytesOut: number;
+  verdict: EgressFlowEvent['verdict'] | 'ERROR' | 'UNAVAILABLE';
+  dispatch: 'PRE_DISPATCH_BLOCK' | 'REDIRECT_NOT_FOLLOWED' | 'PRECONDITION_UNAVAILABLE' | ReturnType<typeof failureDispatch>;
+  bytesOut: number | null;
   passed: boolean;
   reason: string;
 }
@@ -70,17 +78,17 @@ export interface IdleSoakMetric {
   sessionIdAfterIdle: number;
   postIdleDiscoverMs: number | null;
   postIdleDiscoverOk: boolean;
+  postIdleDiscoverRetries: number;
+  postIdleA2aRetries: number;
   postIdleA2aMs: number | null;
   postIdleA2aOk: boolean;
+  postIdleHealth: { ok: boolean; elapsedMs: number; httpStatus: number | null; error: string | null } | null;
   survivedSameSession: boolean;
   error: string | null;
 }
 
-export interface SocketSummary {
+export interface SocketSummary extends ReturnType<typeof socketDiagnostics> {
   totalAttempts: number;
-  verifiedGatewayCount: number;
-  connectedGateways: string[];
-  unexpectedClearnetCount: number;
   auditPassed: boolean;
   auditError: string | null;
 }
@@ -91,6 +99,8 @@ export interface SoakSession1Result {
   bootstrapMs: number | null;
   bootstrapError: string | null;
   echo: EchoSummary;
+  chainId: number | null;
+  chainIdError: string | null;
   burstCycles: CycleMetric[];
   bypasses: BypassMetric[];
   idleSoak: IdleSoakMetric;
@@ -99,21 +109,10 @@ export interface SoakSession1Result {
     downProbe: BypassMetric | null;
   };
   socketAudit: SocketSummary;
+  stalePoolRetries: ReturnType<typeof retryEvidence>;
   routedEvents: number;
   blockedEvents: number;
   unverifiedEvents: number;
-}
-
-export interface ObserverSummary {
-  fetchedOk: boolean;
-  nymCount: number | null;
-  nymRequests: number | null;
-  directCount: number | null;
-  nymPixelHits: number | null;
-  directPixelHits: number | null;
-  distinctObservedIpsRedacted: string[];
-  endpointCounts: Record<string, number>;
-  error: string | null;
 }
 
 export interface SoakSession2Result {
@@ -127,6 +126,7 @@ export interface SoakSession2Result {
   finalA2aError: string | null;
   observer: ObserverSummary;
   socketAudit: SocketSummary;
+  stalePoolRetries: ReturnType<typeof retryEvidence>;
   routedEvents: number;
   blockedEvents: number;
   unverifiedEvents: number;
@@ -148,28 +148,29 @@ function parseEchoIp(url: string, body: string): string {
 
 function scopeHoneypotUri(tokenUri: string, honeypotOrigin: string, runId: string): string {
   const parsed = new URL(tokenUri);
-  if (parsed.origin !== honeypotOrigin) return tokenUri;
+  if (parsed.origin !== honeypotOrigin || parsed.pathname !== '/agent-card.json') {
+    throw new Error('Registry URI does not identify the configured soak card');
+  }
   parsed.searchParams.set('runId', runId);
   return parsed.href;
 }
 
-function summarizeSockets(evidence: Evidence, auditError: string | null): SocketSummary {
-  const unexpected = evidence.sockets.filter(item => item.classification === 'UNEXPECTED_CLEARNET');
-  const gateways = [...new Set(
-    evidence.sockets
-      .filter(item => item.connected && item.classification === 'NYM_ENTRY_OR_DIRECTORY' &&
-        (item.basis === 'DIRECTORY_WSS' || item.basis === 'PINNED_ENTRY'))
-      .map(item => item.host + ':' + String(item.port ?? '')),
-  )];
-  const auditPassed = auditError === null && unexpected.length === 0 && hasVerifiedGateway(evidence.sockets);
+function summarizeSockets(config: LiveConfig, evidence: Evidence, auditError: string | null): SocketSummary {
+  const diagnostics = socketDiagnostics(evidence.sockets, endpoints(config).allowedHosts);
+  const auditPassed = auditError === null && diagnostics.unexpectedClearnetCount === 0 && hasVerifiedGateway(evidence.sockets);
   return {
     totalAttempts: evidence.sockets.length,
-    verifiedGatewayCount: gateways.length,
-    connectedGateways: gateways,
-    unexpectedClearnetCount: unexpected.length,
+    ...diagnostics,
     auditPassed,
     auditError,
   };
+}
+
+function retryEvidence(events: readonly EgressFlowEvent[]) {
+  return events.flatMap(e => e.stalePoolRetry ? [{
+    timestampMs: e.timestampMs, method: e.method, path: e.path, stage: e.flowStage,
+    ...e.stalePoolRetry, finalVerdict: e.verdict, finalStatus: e.statusCode,
+  }] : []);
 }
 
 function countVerdicts(events: readonly EgressFlowEvent[]) {
@@ -181,14 +182,14 @@ function countVerdicts(events: readonly EgressFlowEvent[]) {
     else if (event.verdict === 'BLOCKED') blockedEvents++;
     else if (event.verdict === 'UNVERIFIED') unverifiedEvents++;
   }
-  return { routedEvents, blockedEvents, unverifiedEvents };
+  return { routedEvents, blockedEvents, unverifiedEvents, stalePoolRetries: retryEvidence(events) };
 }
 
 async function runDualEcho(
   transport: NullContactTransport,
   rawDirectIp: string | null,
   fpSalt: string,
-): Promise<{ summary: EchoSummary; rawIp: string | null }> {
+): Promise<EchoSummary> {
   let ipifyIp: string | null = null;
   let icanhazipIp: string | null = null;
   const errors: string[] = [];
@@ -213,42 +214,14 @@ async function runDualEcho(
     && (icanhazipIp === null || icanhazipIp !== rawDirectIp);
 
   return {
-    rawIp: chosenIp,
-    summary: {
-      ipifyRedacted: ipifyIp,
-      icanhazipRedacted: icanhazipIp,
-      exitIpRedacted: chosenIp,
-      exitIpFingerprint: chosenIp ? fingerprintIp(fpSalt, chosenIp) : null,
-      dualEchoAgreed,
-      differentFromDirect,
-      error: errors.length ? errors.join('; ') : null,
-    },
+    ipifyRedacted: ipifyIp,
+    icanhazipRedacted: icanhazipIp,
+    exitIpRedacted: chosenIp,
+    exitIpFingerprint: chosenIp ? fingerprintIp(fpSalt, chosenIp) : null,
+    dualEchoAgreed,
+    differentFromDirect,
+    error: errors.length ? errors.join('; ') : null,
   };
-}
-
-async function runProbe(
-  transport: NullContactTransport,
-  url: string,
-  kind: BypassMetric['kind'],
-): Promise<BypassMetric> {
-  try {
-    const flow = await transport.probeBypass(url, kind);
-    return {
-      kind,
-      verdict: flow.verdict,
-      bytesOut: flow.bytesOut,
-      passed: flow.verdict === 'BLOCKED' && flow.bytesOut === 0,
-      reason: flow.reason,
-    };
-  } catch (error) {
-    return {
-      kind,
-      verdict: 'ERROR',
-      bytesOut: 0,
-      passed: false,
-      reason: describe(error),
-    };
-  }
 }
 
 async function runSession1(job: SoakSession1Job): Promise<SoakSession1Result> {
@@ -272,6 +245,8 @@ async function runSession1(job: SoakSession1Job): Promise<SoakSession1Result> {
     differentFromDirect: false,
     error: 'Skipped',
   };
+  let chainId: number | null = null;
+  let chainIdError: string | null = 'Skipped';
   const burstCycles: CycleMetric[] = [];
   const bypasses: BypassMetric[] = [];
   const idleSoak: IdleSoakMetric = {
@@ -285,8 +260,11 @@ async function runSession1(job: SoakSession1Job): Promise<SoakSession1Result> {
     sessionIdAfterIdle: 0,
     postIdleDiscoverMs: null,
     postIdleDiscoverOk: false,
+    postIdleDiscoverRetries: 0,
+    postIdleA2aRetries: 0,
     postIdleA2aMs: null,
     postIdleA2aOk: false,
+    postIdleHealth: null,
     survivedSameSession: false,
     error: null,
   };
@@ -305,8 +283,18 @@ async function runSession1(job: SoakSession1Job): Promise<SoakSession1Result> {
         return;
       }
 
-      const echoRun = await runDualEcho(transport, rawDirectIp, fpSalt);
-      echo = echoRun.summary;
+      const killAndProbe = async () => {
+        await transport.killTunnel();
+        phaseAfterKill = transport.status.phase;
+        downProbe = await runProbe(transport, echoes[0], 'TUNNEL_DOWN');
+      };
+      echo = await runDualEcho(transport, rawDirectIp, fpSalt);
+      ({ chainId, chainIdError } = await checkSoakChain(transport, config.rpcUrl));
+      if (chainId !== BSC_TESTNET_CHAIN_ID) {
+        idleSoak.error = 'Skipped because BSC Testnet was not verified';
+        await killAndProbe();
+        return;
+      }
 
       const client = new Erc8004Client({
         transport,
@@ -334,9 +322,13 @@ async function runSession1(job: SoakSession1Job): Promise<SoakSession1Result> {
           const card = await client.inspectAgent(scopedDiscovery);
           inspectMs = roundMs(performance.now() - i0);
           neutralizedAssets = card.neutralizedAssets.length;
-          if (neutralizedAssets < 2) throw new Error('Expected >= 2 neutralized pixel assets');
-          if (card.redirectsBlocked !== 0) throw new Error('Unexpected redirect during card inspect');
-          if (!card.a2aEndpoint) throw new Error('Missing permitted A2A endpoint');
+          const pixels = card.neutralizedAssets.filter(asset => asset.risk === 'IP_TRACKING_PIXEL');
+          if (!['image', 'avatar'].every(field => pixels.some(asset => asset.field === field))) {
+            throw new Error('Expected neutralized image and avatar tracking pixels');
+          }
+          if (card.a2aEndpoint !== honeypot + '/a2a?runId=' + runId) {
+            throw new Error('Missing run-scoped A2A endpoint');
+          }
 
           const a0 = performance.now();
           const reply = await client.interactA2a<{ ok?: boolean }>(card, {
@@ -357,6 +349,7 @@ async function runSession1(job: SoakSession1Job): Promise<SoakSession1Result> {
             a2aMs,
             totalMs: roundMs(performance.now() - cycleStart),
             neutralizedAssets,
+            failureDispatch: null,
             error: null,
           });
         } catch (error) {
@@ -368,6 +361,7 @@ async function runSession1(job: SoakSession1Job): Promise<SoakSession1Result> {
             a2aMs,
             totalMs: roundMs(performance.now() - cycleStart),
             neutralizedAssets,
+            failureDispatch: failureDispatch(error),
             error: describe(error),
           });
         }
@@ -395,6 +389,7 @@ async function runSession1(job: SoakSession1Job): Promise<SoakSession1Result> {
         && transport.status.lastKeepaliveAt !== preIdleKeepaliveAt;
 
       const postIdleErrors: string[] = [];
+      const postIdleStart = evidence.events.length;
       try {
         const d0 = performance.now();
         const discovery = await client.discoverAgent(config.agentId);
@@ -421,15 +416,33 @@ async function runSession1(job: SoakSession1Job): Promise<SoakSession1Result> {
         postIdleErrors.push('a2a: ' + describe(error));
       }
 
+      const retries = retryEvidence(evidence.events.slice(postIdleStart));
+      idleSoak.postIdleDiscoverRetries = retries.filter(r => r.stage === 'DISCOVER').length;
+      idleSoak.postIdleA2aRetries = retries.filter(r => r.stage === 'INTERACT').length;
       idleSoak.error = postIdleErrors.length ? postIdleErrors.join('; ') : null;
       idleSoak.survivedSameSession = idleSoak.sessionIdAfterIdle === 1
         && idleSoak.tunnelPhaseAfterIdle === 'READY'
         && idleSoak.postIdleDiscoverOk
         && idleSoak.postIdleA2aOk;
 
-      await transport.killTunnel();
-      phaseAfterKill = transport.status.phase;
-      downProbe = await runProbe(transport, echoes[0], 'TUNNEL_DOWN');
+      // Observe the second origin only after both first attempts, so this
+      // diagnostic cannot warm up or replay the post-idle POST.
+      if (job.postIdleHealth) {
+        const start = performance.now();
+        try {
+          const response = await transport.guardedFetch(honeypot + '/health', { method: 'HEAD' });
+          idleSoak.postIdleHealth = {
+            ok: response.ok, elapsedMs: roundMs(performance.now() - start),
+            httpStatus: response.status, error: response.ok ? null : 'Health HTTP ' + response.status,
+          };
+        } catch (error) {
+          idleSoak.postIdleHealth = {
+            ok: false, elapsedMs: roundMs(performance.now() - start), httpStatus: null, error: describe(error),
+          };
+        }
+      }
+
+      await killAndProbe();
     });
   } catch (error) {
     auditError = describe(error);
@@ -441,11 +454,13 @@ async function runSession1(job: SoakSession1Job): Promise<SoakSession1Result> {
     bootstrapMs,
     bootstrapError,
     echo,
+    chainId,
+    chainIdError,
     burstCycles,
     bypasses,
     idleSoak,
     tunnelKill: { phaseAfterKill, downProbe },
-    socketAudit: summarizeSockets(evidence, auditError),
+    socketAudit: summarizeSockets(config, evidence, auditError),
     ...countVerdicts(evidence.events),
   };
 }
@@ -472,17 +487,7 @@ async function runSession2(job: SoakSession2Job): Promise<SoakSession2Result> {
   let finalA2aOk = false;
   let finalA2aMs: number | null = null;
   let finalA2aError: string | null = null;
-  let observer: ObserverSummary = {
-    fetchedOk: false,
-    nymCount: null,
-    nymRequests: null,
-    directCount: null,
-    nymPixelHits: null,
-    directPixelHits: null,
-    distinctObservedIpsRedacted: [],
-    endpointCounts: {},
-    error: null,
-  };
+  let observer = unavailableObserver(job.expected, 'Session 2 not ready');
   let auditError: string | null = null;
 
   try {
@@ -498,10 +503,10 @@ async function runSession2(job: SoakSession2Job): Promise<SoakSession2Result> {
 
       const echoRun = await runDualEcho(transport, rawDirectIp, fpSalt);
       echo = {
-        ...echoRun.summary,
-        differentFromSession1: echoRun.summary.exitIpFingerprint !== null
+        ...echoRun,
+        differentFromSession1: echoRun.exitIpFingerprint !== null
           && session1ExitFp !== null
-          && echoRun.summary.exitIpFingerprint !== session1ExitFp,
+          && echoRun.exitIpFingerprint !== session1ExitFp,
       };
 
       try {
@@ -520,6 +525,7 @@ async function runSession2(job: SoakSession2Job): Promise<SoakSession2Result> {
         finalA2aError = describe(error);
       }
 
+      const expected = { cards: job.expected.cards, a2a: job.expected.a2a + Number(finalA2aOk) };
       try {
         const response = await transport.guardedFetch(
           honeypot + '/observer/events?runId=' + runId,
@@ -527,9 +533,9 @@ async function runSession2(job: SoakSession2Job): Promise<SoakSession2Result> {
           { flowStage: 'INSPECT' },
         );
         if (!response.ok) throw new Error('Observer HTTP ' + response.status);
-        observer = readSoakObserver(await response.json());
+        observer = readSoakObserver(await response.json(), runId, expected);
       } catch (error) {
-        observer.error = describe(error);
+        observer = unavailableObserver(expected, describe(error));
       }
     });
   } catch (error) {
@@ -546,7 +552,7 @@ async function runSession2(job: SoakSession2Job): Promise<SoakSession2Result> {
     finalA2aMs,
     finalA2aError,
     observer,
-    socketAudit: summarizeSockets(evidence, auditError),
+    socketAudit: summarizeSockets(config, evidence, auditError),
     ...countVerdicts(evidence.events),
   };
 }
