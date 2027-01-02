@@ -1,0 +1,2605 @@
+{
+  "schemaVersion": "pure-vps-soak-v1",
+  "codeCommit": "5f1df70",
+  "startedAtIso": "2027-01-02T09:53:58Z",
+  "completedAtIso": "2027-01-02T09:59:25Z",
+  "wallDurationSec": 327.0,
+  "cyclesPerAgent": 10,
+  "idleSec": 75,
+  "fleetSummary": {
+    "agents": 9,
+    "continents": 3,
+    "sessionsBootstrapped": 17,
+    "sessionsTotal": 18,
+    "distinctEntryGateways": 17,
+    "distinctExitFingerprints": 14,
+    "bootstrapP50Ms": 6527,
+    "bootstrapP95Ms": 11957,
+    "burstCyclesPassed": 70,
+    "burstCyclesAttempted": 90,
+    "discoverP50Ms": 3720.26,
+    "discoverP95Ms": 10938.04,
+    "inspectP50Ms": 972.94,
+    "inspectP95Ms": 7019.98,
+    "a2aP50Ms": 948.49,
+    "a2aP95Ms": 1407.65,
+    "bypassProbesPassed": 30,
+    "bypassProbesTotal": 36,
+    "keepalivesRouted": 16,
+    "keepalivesFailed": 0,
+    "postIdleRpcOk": 7,
+    "postIdleA2aOk": 0,
+    "rotationsSucceeded": 6,
+    "zeroPixelVerifiedAgents": 7,
+    "serverObservedNymRequests": 127,
+    "serverObservedPixelHits": 0,
+    "socketAuditObservations": 174,
+    "unexpectedClearnetSockets": 2,
+    "socketAuditsPassed": 8,
+    "overallPassed": 0
+  },
+  "agents": [
+    {
+      "agentName": "ap-tokyo-1",
+      "region": "AP-Northeast",
+      "location": "Tokyo, JP",
+      "runId": "s8-ap-tokyo-1-1798883638",
+      "hostRuntime": {
+        "platform": "linux",
+        "release": "6.8.0-155-generic",
+        "arch": "x64",
+        "nodeVersion": "v22.24.0"
+      },
+      "sdkVersions": {
+        "@nymproject/mix-tunnel": "0.3.7",
+        "@nymproject/mix-fetch": "3.1.2",
+        "@nymproject/mix-dns": "0.3.7",
+        "@nymproject/mix-websocket": "0.3.7"
+      },
+      "targets": {
+        "registry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+        "erc8004AgentId": "3535",
+        "honeypot": "https://honeypot.lionmanlabs.top",
+        "rpcHost": "data-seed-prebsc-1-s1.bnbchain.org:8545"
+      },
+      "startedAtIso": "2027-01-02T09:54:40.285Z",
+      "completedAtIso": "2027-01-02T09:58:25.638Z",
+      "wallDurationMs": 225350,
+      "overallPassed": false,
+      "directBaseline": {
+        "directIpRedacted": "13.140.x.x",
+        "directIpFingerprint": "45d404701535",
+        "asn": "AS141995 Contabo Asia Private Limited",
+        "city": "Tokyo",
+        "country": "JP",
+        "error": null
+      },
+      "session1": {
+        "phase": "session1",
+        "bootstrapOk": true,
+        "bootstrapMs": 10314,
+        "bootstrapError": null,
+        "echo": {
+          "ipifyRedacted": "185.186.x.x",
+          "icanhazipRedacted": "185.186.x.x",
+          "exitIpRedacted": "185.186.x.x",
+          "exitIpFingerprint": "8d61cd081f4f",
+          "dualEchoAgreed": true,
+          "differentFromDirect": true,
+          "error": null
+        },
+        "burstCycles": [
+          {
+            "cycle": 1,
+            "ok": true,
+            "discoverMs": 9293.95,
+            "inspectMs": 10746.45,
+            "a2aMs": 862,
+            "totalMs": 20902.81,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 2,
+            "ok": true,
+            "discoverMs": 3629.13,
+            "inspectMs": 1012.28,
+            "a2aMs": 915.11,
+            "totalMs": 5557.02,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 3,
+            "ok": true,
+            "discoverMs": 3109.71,
+            "inspectMs": 919.62,
+            "a2aMs": 855.6,
+            "totalMs": 4885.08,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 4,
+            "ok": true,
+            "discoverMs": 3416.34,
+            "inspectMs": 728.18,
+            "a2aMs": 876.37,
+            "totalMs": 5021.05,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 5,
+            "ok": true,
+            "discoverMs": 3294.66,
+            "inspectMs": 960.71,
+            "a2aMs": 1023.75,
+            "totalMs": 5279.25,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 6,
+            "ok": true,
+            "discoverMs": 3313.64,
+            "inspectMs": 1078.89,
+            "a2aMs": 1061.58,
+            "totalMs": 5454.23,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 7,
+            "ok": true,
+            "discoverMs": 5709.01,
+            "inspectMs": 1344.27,
+            "a2aMs": 842.34,
+            "totalMs": 7896.02,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 8,
+            "ok": true,
+            "discoverMs": 4021.5,
+            "inspectMs": 1329.58,
+            "a2aMs": 948.49,
+            "totalMs": 6300.7,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 9,
+            "ok": true,
+            "discoverMs": 3855.23,
+            "inspectMs": 921.45,
+            "a2aMs": 944.04,
+            "totalMs": 5720.95,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 10,
+            "ok": true,
+            "discoverMs": 7390.7,
+            "inspectMs": 914.99,
+            "a2aMs": 1129.91,
+            "totalMs": 9435.75,
+            "neutralizedAssets": 2,
+            "error": null
+          }
+        ],
+        "bypasses": [
+          {
+            "kind": "DISALLOWED_DESTINATION",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Host outside destination allowlist"
+          },
+          {
+            "kind": "OVERSIZED_PAYLOAD",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Upload must be less than 8192 bytes (#7569)"
+          },
+          {
+            "kind": "REDIRECT",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Redirect follow-up denied (HTTP 302); 0 follow-up bytes sent"
+          }
+        ],
+        "idleSoak": {
+          "targetIdleSec": 75,
+          "actualIdleMs": 75001,
+          "keepalivesSent": 2,
+          "keepalivesRouted": 2,
+          "keepalivesFailed": 0,
+          "lastKeepaliveUpdated": true,
+          "tunnelPhaseAfterIdle": "READY",
+          "sessionIdAfterIdle": 1,
+          "postIdleDiscoverMs": 2855.99,
+          "postIdleDiscoverOk": true,
+          "postIdleA2aMs": null,
+          "postIdleA2aOk": false,
+          "survivedSameSession": false,
+          "error": "a2a: hyper error: operation was canceled"
+        },
+        "tunnelKill": {
+          "phaseAfterKill": "FAILED",
+          "downProbe": {
+            "kind": "TUNNEL_DOWN",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Tunnel is FAILED"
+          }
+        },
+        "socketAudit": {
+          "totalAttempts": 10,
+          "verifiedGatewayCount": 1,
+          "connectedGateways": [
+            "nym.sproutstake.space:9001"
+          ],
+          "unexpectedClearnetCount": 0,
+          "auditPassed": true,
+          "auditError": null
+        },
+        "routedEvents": 49,
+        "blockedEvents": 24,
+        "unverifiedEvents": 1
+      },
+      "session2": {
+        "phase": "session2",
+        "bootstrapOk": true,
+        "bootstrapMs": 11916,
+        "bootstrapError": null,
+        "echo": {
+          "ipifyRedacted": "185.99.x.x",
+          "icanhazipRedacted": "185.99.x.x",
+          "exitIpRedacted": "185.99.x.x",
+          "exitIpFingerprint": "6fddf9e51f45",
+          "dualEchoAgreed": true,
+          "differentFromDirect": true,
+          "error": null,
+          "differentFromSession1": true
+        },
+        "finalA2aOk": true,
+        "finalA2aMs": 8145.32,
+        "finalA2aError": null,
+        "observer": {
+          "fetchedOk": true,
+          "nymCount": 21,
+          "directCount": 0,
+          "nymPixelHits": 0,
+          "directPixelHits": 0,
+          "nymRequests": 21,
+          "distinctObservedIpsRedacted": [
+            "185.186.x.x",
+            "185.99.x.x"
+          ],
+          "endpointCounts": {
+            "/agent-card.json": 10,
+            "/a2a": 11
+          },
+          "error": null
+        },
+        "socketAudit": {
+          "totalAttempts": 10,
+          "verifiedGatewayCount": 1,
+          "connectedGateways": [
+            "nym-exit-patacon4.patacon-nym.xyz:9001"
+          ],
+          "unexpectedClearnetCount": 0,
+          "auditPassed": true,
+          "auditError": null
+        },
+        "routedEvents": 4,
+        "blockedEvents": 0,
+        "unverifiedEvents": 0
+      },
+      "totals": {
+        "burstCyclesRequested": 10,
+        "burstCyclesAttempted": 10,
+        "burstCyclesSucceeded": 10,
+        "bypassesPassed": 3,
+        "bypassesTotal": 3,
+        "idle75sSurvived": false,
+        "tunnelKillDownBlocked": true,
+        "session2RotationSucceeded": true,
+        "distinctExitFingerprints": [
+          "8d61cd081f4f",
+          "6fddf9e51f45"
+        ],
+        "observerNymRequests": 21,
+        "observerNymPixelHits": 0,
+        "zeroPixelVerified": true,
+        "totalSocketAttempts": 20,
+        "unexpectedClearnetCount": 0,
+        "allAuditsPassed": true,
+        "routedEvents": 53,
+        "blockedEvents": 24,
+        "unverifiedEvents": 1
+      }
+    },
+    {
+      "agentName": "ap-tokyo-2",
+      "region": "AP-Northeast",
+      "location": "Tokyo, JP",
+      "runId": "s8-ap-tokyo-2-1798883638",
+      "hostRuntime": {
+        "platform": "linux",
+        "release": "6.8.0-155-generic",
+        "arch": "x64",
+        "nodeVersion": "v22.24.0"
+      },
+      "sdkVersions": {
+        "@nymproject/mix-tunnel": "0.3.7",
+        "@nymproject/mix-fetch": "3.1.2",
+        "@nymproject/mix-dns": "0.3.7",
+        "@nymproject/mix-websocket": "0.3.7"
+      },
+      "targets": {
+        "registry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+        "erc8004AgentId": "3535",
+        "honeypot": "https://honeypot.lionmanlabs.top",
+        "rpcHost": "data-seed-prebsc-1-s1.bnbchain.org:8545"
+      },
+      "startedAtIso": "2027-01-02T09:54:40.342Z",
+      "completedAtIso": "2027-01-02T09:58:06.704Z",
+      "wallDurationMs": 206359,
+      "overallPassed": false,
+      "directBaseline": {
+        "directIpRedacted": "13.140.x.x",
+        "directIpFingerprint": "45d404701535",
+        "asn": "AS141995 Contabo Asia Private Limited",
+        "city": "Tokyo",
+        "country": "JP",
+        "error": null
+      },
+      "session1": {
+        "phase": "session1",
+        "bootstrapOk": true,
+        "bootstrapMs": 11957,
+        "bootstrapError": null,
+        "echo": {
+          "ipifyRedacted": "46.29.x.x",
+          "icanhazipRedacted": "46.29.x.x",
+          "exitIpRedacted": "46.29.x.x",
+          "exitIpFingerprint": "52349f1c5965",
+          "dualEchoAgreed": true,
+          "differentFromDirect": true,
+          "error": null
+        },
+        "burstCycles": [
+          {
+            "cycle": 1,
+            "ok": true,
+            "discoverMs": 9090.22,
+            "inspectMs": 6967.86,
+            "a2aMs": 754.08,
+            "totalMs": 16812.55,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 2,
+            "ok": true,
+            "discoverMs": 3367.34,
+            "inspectMs": 744.54,
+            "a2aMs": 1004.08,
+            "totalMs": 5116.42,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 3,
+            "ok": true,
+            "discoverMs": 3251.84,
+            "inspectMs": 1219.49,
+            "a2aMs": 850.5,
+            "totalMs": 5322.02,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 4,
+            "ok": true,
+            "discoverMs": 3605.81,
+            "inspectMs": 964.76,
+            "a2aMs": 801.11,
+            "totalMs": 5373.5,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 5,
+            "ok": true,
+            "discoverMs": 3806.24,
+            "inspectMs": 832.28,
+            "a2aMs": 752.11,
+            "totalMs": 5390.76,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 6,
+            "ok": true,
+            "discoverMs": 3167.3,
+            "inspectMs": 931.16,
+            "a2aMs": 1204.26,
+            "totalMs": 5303,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 7,
+            "ok": true,
+            "discoverMs": 3720.26,
+            "inspectMs": 968.41,
+            "a2aMs": 818.51,
+            "totalMs": 5507.59,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 8,
+            "ok": true,
+            "discoverMs": 3668.63,
+            "inspectMs": 1066.11,
+            "a2aMs": 1104.55,
+            "totalMs": 5840.03,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 9,
+            "ok": true,
+            "discoverMs": 3823.3,
+            "inspectMs": 972.94,
+            "a2aMs": 1042.36,
+            "totalMs": 5838.8,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 10,
+            "ok": true,
+            "discoverMs": 3577.18,
+            "inspectMs": 1049.28,
+            "a2aMs": 1185.31,
+            "totalMs": 5811.97,
+            "neutralizedAssets": 2,
+            "error": null
+          }
+        ],
+        "bypasses": [
+          {
+            "kind": "DISALLOWED_DESTINATION",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Host outside destination allowlist"
+          },
+          {
+            "kind": "OVERSIZED_PAYLOAD",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Upload must be less than 8192 bytes (#7569)"
+          },
+          {
+            "kind": "REDIRECT",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Redirect follow-up denied (HTTP 302); 0 follow-up bytes sent"
+          }
+        ],
+        "idleSoak": {
+          "targetIdleSec": 75,
+          "actualIdleMs": 75006,
+          "keepalivesSent": 3,
+          "keepalivesRouted": 3,
+          "keepalivesFailed": 0,
+          "lastKeepaliveUpdated": true,
+          "tunnelPhaseAfterIdle": "READY",
+          "sessionIdAfterIdle": 1,
+          "postIdleDiscoverMs": 3047.68,
+          "postIdleDiscoverOk": true,
+          "postIdleA2aMs": null,
+          "postIdleA2aOk": false,
+          "survivedSameSession": false,
+          "error": "a2a: hyper error: operation was canceled"
+        },
+        "tunnelKill": {
+          "phaseAfterKill": "FAILED",
+          "downProbe": {
+            "kind": "TUNNEL_DOWN",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Tunnel is FAILED"
+          }
+        },
+        "socketAudit": {
+          "totalAttempts": 10,
+          "verifiedGatewayCount": 1,
+          "connectedGateways": [
+            "node-07.privacymeow.fyi:9001"
+          ],
+          "unexpectedClearnetCount": 0,
+          "auditPassed": true,
+          "auditError": null
+        },
+        "routedEvents": 49,
+        "blockedEvents": 24,
+        "unverifiedEvents": 1
+      },
+      "session2": {
+        "phase": "session2",
+        "bootstrapOk": true,
+        "bootstrapMs": 10157,
+        "bootstrapError": null,
+        "echo": {
+          "ipifyRedacted": "188.172.x.x",
+          "icanhazipRedacted": "188.172.x.x",
+          "exitIpRedacted": "188.172.x.x",
+          "exitIpFingerprint": "0073d04bd945",
+          "dualEchoAgreed": true,
+          "differentFromDirect": true,
+          "error": null,
+          "differentFromSession1": true
+        },
+        "finalA2aOk": true,
+        "finalA2aMs": 8156.7,
+        "finalA2aError": null,
+        "observer": {
+          "fetchedOk": true,
+          "nymCount": 21,
+          "directCount": 0,
+          "nymPixelHits": 0,
+          "directPixelHits": 0,
+          "nymRequests": 21,
+          "distinctObservedIpsRedacted": [
+            "46.29.x.x",
+            "188.172.x.x"
+          ],
+          "endpointCounts": {
+            "/agent-card.json": 10,
+            "/a2a": 11
+          },
+          "error": null
+        },
+        "socketAudit": {
+          "totalAttempts": 10,
+          "verifiedGatewayCount": 1,
+          "connectedGateways": [
+            "exits-nl-25.aurorasky.org:9001"
+          ],
+          "unexpectedClearnetCount": 0,
+          "auditPassed": true,
+          "auditError": null
+        },
+        "routedEvents": 4,
+        "blockedEvents": 0,
+        "unverifiedEvents": 0
+      },
+      "totals": {
+        "burstCyclesRequested": 10,
+        "burstCyclesAttempted": 10,
+        "burstCyclesSucceeded": 10,
+        "bypassesPassed": 3,
+        "bypassesTotal": 3,
+        "idle75sSurvived": false,
+        "tunnelKillDownBlocked": true,
+        "session2RotationSucceeded": true,
+        "distinctExitFingerprints": [
+          "52349f1c5965",
+          "0073d04bd945"
+        ],
+        "observerNymRequests": 21,
+        "observerNymPixelHits": 0,
+        "zeroPixelVerified": true,
+        "totalSocketAttempts": 20,
+        "unexpectedClearnetCount": 0,
+        "allAuditsPassed": true,
+        "routedEvents": 53,
+        "blockedEvents": 24,
+        "unverifiedEvents": 1
+      }
+    },
+    {
+      "agentName": "ap-tokyo-3",
+      "region": "AP-Northeast",
+      "location": "Tokyo, JP",
+      "runId": "s8-ap-tokyo-3-1798883638",
+      "hostRuntime": {
+        "platform": "linux",
+        "release": "6.8.0-155-generic",
+        "arch": "x64",
+        "nodeVersion": "v22.24.0"
+      },
+      "sdkVersions": {
+        "@nymproject/mix-tunnel": "0.3.7",
+        "@nymproject/mix-fetch": "3.1.2",
+        "@nymproject/mix-dns": "0.3.7",
+        "@nymproject/mix-websocket": "0.3.7"
+      },
+      "targets": {
+        "registry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+        "erc8004AgentId": "3535",
+        "honeypot": "https://honeypot.lionmanlabs.top",
+        "rpcHost": "data-seed-prebsc-1-s1.bnbchain.org:8545"
+      },
+      "startedAtIso": "2027-01-02T09:54:40.290Z",
+      "completedAtIso": "2027-01-02T09:57:54.828Z",
+      "wallDurationMs": 194535,
+      "overallPassed": false,
+      "directBaseline": {
+        "directIpRedacted": "13.140.x.x",
+        "directIpFingerprint": "45d404701535",
+        "asn": "AS141995 Contabo Asia Private Limited",
+        "city": "Tokyo",
+        "country": "JP",
+        "error": null
+      },
+      "session1": {
+        "phase": "session1",
+        "bootstrapOk": true,
+        "bootstrapMs": 9214,
+        "bootstrapError": null,
+        "echo": {
+          "ipifyRedacted": "94.16.x.x",
+          "icanhazipRedacted": "94.16.x.x",
+          "exitIpRedacted": "94.16.x.x",
+          "exitIpFingerprint": "9a00418aec2b",
+          "dualEchoAgreed": true,
+          "differentFromDirect": true,
+          "error": null
+        },
+        "burstCycles": [
+          {
+            "cycle": 1,
+            "ok": true,
+            "discoverMs": 14207.52,
+            "inspectMs": 7019.98,
+            "a2aMs": 789.62,
+            "totalMs": 22017.55,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 2,
+            "ok": true,
+            "discoverMs": 2954.13,
+            "inspectMs": 902.18,
+            "a2aMs": 1117.06,
+            "totalMs": 4973.57,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 3,
+            "ok": true,
+            "discoverMs": 4272.35,
+            "inspectMs": 1025.29,
+            "a2aMs": 758.04,
+            "totalMs": 6056.19,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 4,
+            "ok": true,
+            "discoverMs": 3029.9,
+            "inspectMs": 1201.3,
+            "a2aMs": 681.81,
+            "totalMs": 4913.14,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 5,
+            "ok": true,
+            "discoverMs": 8780.47,
+            "inspectMs": 884.88,
+            "a2aMs": 968.99,
+            "totalMs": 10634.51,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 6,
+            "ok": true,
+            "discoverMs": 3691.36,
+            "inspectMs": 873.23,
+            "a2aMs": 924.18,
+            "totalMs": 5488.92,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 7,
+            "ok": true,
+            "discoverMs": 4173.93,
+            "inspectMs": 1224.71,
+            "a2aMs": 964.66,
+            "totalMs": 6364.97,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 8,
+            "ok": true,
+            "discoverMs": 3147.82,
+            "inspectMs": 979.42,
+            "a2aMs": 946.03,
+            "totalMs": 5074.16,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 9,
+            "ok": true,
+            "discoverMs": 3389.38,
+            "inspectMs": 928.47,
+            "a2aMs": 1038.46,
+            "totalMs": 5356.48,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 10,
+            "ok": true,
+            "discoverMs": 3381.14,
+            "inspectMs": 1010.4,
+            "a2aMs": 869.11,
+            "totalMs": 5260.87,
+            "neutralizedAssets": 2,
+            "error": null
+          }
+        ],
+        "bypasses": [
+          {
+            "kind": "DISALLOWED_DESTINATION",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Host outside destination allowlist"
+          },
+          {
+            "kind": "OVERSIZED_PAYLOAD",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Upload must be less than 8192 bytes (#7569)"
+          },
+          {
+            "kind": "REDIRECT",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Redirect follow-up denied (HTTP 302); 0 follow-up bytes sent"
+          }
+        ],
+        "idleSoak": {
+          "targetIdleSec": 75,
+          "actualIdleMs": 75001,
+          "keepalivesSent": 2,
+          "keepalivesRouted": 2,
+          "keepalivesFailed": 0,
+          "lastKeepaliveUpdated": true,
+          "tunnelPhaseAfterIdle": "READY",
+          "sessionIdAfterIdle": 1,
+          "postIdleDiscoverMs": 4859.57,
+          "postIdleDiscoverOk": true,
+          "postIdleA2aMs": null,
+          "postIdleA2aOk": false,
+          "survivedSameSession": false,
+          "error": "a2a: hyper error: operation was canceled"
+        },
+        "tunnelKill": {
+          "phaseAfterKill": "FAILED",
+          "downProbe": {
+            "kind": "TUNNEL_DOWN",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Tunnel is FAILED"
+          }
+        },
+        "socketAudit": {
+          "totalAttempts": 10,
+          "verifiedGatewayCount": 1,
+          "connectedGateways": [
+            "bwnymalpha.gutss.website:9001"
+          ],
+          "unexpectedClearnetCount": 0,
+          "auditPassed": true,
+          "auditError": null
+        },
+        "routedEvents": 49,
+        "blockedEvents": 24,
+        "unverifiedEvents": 1
+      },
+      "session2": {
+        "phase": "session2",
+        "bootstrapOk": false,
+        "bootstrapMs": null,
+        "bootstrapError": "tunnel error: gateway selection error: experienced an issue with internal client components: gateway client error (HcF63hBwaFM7oefPcuWDpJMsEHWSMckWnzn9hwvAR7f8): There was a network error: Connection closed normally",
+        "echo": {
+          "ipifyRedacted": null,
+          "icanhazipRedacted": null,
+          "exitIpRedacted": null,
+          "exitIpFingerprint": null,
+          "dualEchoAgreed": false,
+          "differentFromDirect": false,
+          "differentFromSession1": false,
+          "error": "Skipped"
+        },
+        "finalA2aOk": false,
+        "finalA2aMs": null,
+        "finalA2aError": null,
+        "observer": {
+          "fetchedOk": false,
+          "nymCount": null,
+          "nymRequests": null,
+          "directCount": null,
+          "nymPixelHits": null,
+          "directPixelHits": null,
+          "distinctObservedIpsRedacted": [],
+          "endpointCounts": {},
+          "error": null
+        },
+        "socketAudit": {
+          "totalAttempts": 4,
+          "verifiedGatewayCount": 0,
+          "connectedGateways": [],
+          "unexpectedClearnetCount": 2,
+          "auditPassed": false,
+          "auditError": "Unexpected clearnet target(s): nym-exit.nl-2.silentriver.foo:9001"
+        },
+        "routedEvents": 0,
+        "blockedEvents": 0,
+        "unverifiedEvents": 0
+      },
+      "totals": {
+        "burstCyclesRequested": 10,
+        "burstCyclesAttempted": 10,
+        "burstCyclesSucceeded": 10,
+        "bypassesPassed": 3,
+        "bypassesTotal": 3,
+        "idle75sSurvived": false,
+        "tunnelKillDownBlocked": true,
+        "session2RotationSucceeded": false,
+        "distinctExitFingerprints": [
+          "9a00418aec2b"
+        ],
+        "observerNymRequests": null,
+        "observerNymPixelHits": null,
+        "zeroPixelVerified": false,
+        "totalSocketAttempts": 14,
+        "unexpectedClearnetCount": 2,
+        "allAuditsPassed": false,
+        "routedEvents": 49,
+        "blockedEvents": 24,
+        "unverifiedEvents": 1
+      }
+    },
+    {
+      "agentName": "eu-amsterdam-1",
+      "region": "EU-West",
+      "location": "Amsterdam, NL",
+      "runId": "s8-eu-amsterdam-1-1798883638",
+      "hostRuntime": {
+        "platform": "linux",
+        "release": "6.8.0-155-generic",
+        "arch": "x64",
+        "nodeVersion": "v22.24.0"
+      },
+      "sdkVersions": {
+        "@nymproject/mix-tunnel": "0.3.7",
+        "@nymproject/mix-fetch": "3.1.2",
+        "@nymproject/mix-dns": "0.3.7",
+        "@nymproject/mix-websocket": "0.3.7"
+      },
+      "targets": {
+        "registry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+        "erc8004AgentId": "3535",
+        "honeypot": "https://honeypot.lionmanlabs.top",
+        "rpcHost": "data-seed-prebsc-1-s1.bnbchain.org:8545"
+      },
+      "startedAtIso": "2027-01-02T09:54:44.417Z",
+      "completedAtIso": "2027-01-02T09:58:35.230Z",
+      "wallDurationMs": 230810,
+      "overallPassed": false,
+      "directBaseline": {
+        "directIpRedacted": "209.250.x.x",
+        "directIpFingerprint": "68d4a2b5fc24",
+        "asn": "AS20473 The Constant Company, LLC",
+        "city": "Amsterdam",
+        "country": "NL",
+        "error": null
+      },
+      "session1": {
+        "phase": "session1",
+        "bootstrapOk": true,
+        "bootstrapMs": 5149,
+        "bootstrapError": null,
+        "echo": {
+          "ipifyRedacted": "213.210.x.x",
+          "icanhazipRedacted": "213.210.x.x",
+          "exitIpRedacted": "213.210.x.x",
+          "exitIpFingerprint": "8399d3fbaed3",
+          "dualEchoAgreed": true,
+          "differentFromDirect": true,
+          "error": null
+        },
+        "burstCycles": [
+          {
+            "cycle": 1,
+            "ok": true,
+            "discoverMs": 10938.04,
+            "inspectMs": 9097.03,
+            "a2aMs": 1069.78,
+            "totalMs": 21105.33,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 2,
+            "ok": true,
+            "discoverMs": 3665.94,
+            "inspectMs": 801.67,
+            "a2aMs": 1156.73,
+            "totalMs": 5624.45,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 3,
+            "ok": true,
+            "discoverMs": 4089,
+            "inspectMs": 788.78,
+            "a2aMs": 869.42,
+            "totalMs": 5747.31,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 4,
+            "ok": true,
+            "discoverMs": 8105.42,
+            "inspectMs": 879.31,
+            "a2aMs": 1304.09,
+            "totalMs": 10288.91,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 5,
+            "ok": true,
+            "discoverMs": 4151.74,
+            "inspectMs": 947.68,
+            "a2aMs": 771.78,
+            "totalMs": 5871.28,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 6,
+            "ok": true,
+            "discoverMs": 3671.97,
+            "inspectMs": 930.32,
+            "a2aMs": 950.19,
+            "totalMs": 5552.58,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 7,
+            "ok": true,
+            "discoverMs": 5124.24,
+            "inspectMs": 842.72,
+            "a2aMs": 816.36,
+            "totalMs": 6783.56,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 8,
+            "ok": true,
+            "discoverMs": 4044.53,
+            "inspectMs": 1570.32,
+            "a2aMs": 1173.04,
+            "totalMs": 6788.19,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 9,
+            "ok": true,
+            "discoverMs": 4122.86,
+            "inspectMs": 1173.31,
+            "a2aMs": 1019.04,
+            "totalMs": 6315.3,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 10,
+            "ok": true,
+            "discoverMs": 3671.89,
+            "inspectMs": 759.38,
+            "a2aMs": 1130.5,
+            "totalMs": 5561.88,
+            "neutralizedAssets": 2,
+            "error": null
+          }
+        ],
+        "bypasses": [
+          {
+            "kind": "DISALLOWED_DESTINATION",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Host outside destination allowlist"
+          },
+          {
+            "kind": "OVERSIZED_PAYLOAD",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Upload must be less than 8192 bytes (#7569)"
+          },
+          {
+            "kind": "REDIRECT",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Redirect follow-up denied (HTTP 302); 0 follow-up bytes sent"
+          }
+        ],
+        "idleSoak": {
+          "targetIdleSec": 75,
+          "actualIdleMs": 75001,
+          "keepalivesSent": 2,
+          "keepalivesRouted": 2,
+          "keepalivesFailed": 0,
+          "lastKeepaliveUpdated": true,
+          "tunnelPhaseAfterIdle": "READY",
+          "sessionIdAfterIdle": 1,
+          "postIdleDiscoverMs": 4311.52,
+          "postIdleDiscoverOk": true,
+          "postIdleA2aMs": null,
+          "postIdleA2aOk": false,
+          "survivedSameSession": false,
+          "error": "a2a: hyper error: operation was canceled"
+        },
+        "tunnelKill": {
+          "phaseAfterKill": "FAILED",
+          "downProbe": {
+            "kind": "TUNNEL_DOWN",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Tunnel is FAILED"
+          }
+        },
+        "socketAudit": {
+          "totalAttempts": 10,
+          "verifiedGatewayCount": 1,
+          "connectedGateways": [
+            "nym-exit.ca00.bhsysmx.st:9001"
+          ],
+          "unexpectedClearnetCount": 0,
+          "auditPassed": true,
+          "auditError": null
+        },
+        "routedEvents": 49,
+        "blockedEvents": 24,
+        "unverifiedEvents": 2
+      },
+      "session2": {
+        "phase": "session2",
+        "bootstrapOk": true,
+        "bootstrapMs": 8408,
+        "bootstrapError": null,
+        "echo": {
+          "ipifyRedacted": "152.53.x.x",
+          "icanhazipRedacted": "152.53.x.x",
+          "exitIpRedacted": "152.53.x.x",
+          "exitIpFingerprint": "4e37c7d4d878",
+          "dualEchoAgreed": true,
+          "differentFromDirect": true,
+          "error": null,
+          "differentFromSession1": true
+        },
+        "finalA2aOk": true,
+        "finalA2aMs": 10213.03,
+        "finalA2aError": null,
+        "observer": {
+          "fetchedOk": true,
+          "nymCount": 21,
+          "directCount": 0,
+          "nymPixelHits": 0,
+          "directPixelHits": 0,
+          "nymRequests": 21,
+          "distinctObservedIpsRedacted": [
+            "213.210.x.x",
+            "152.53.x.x"
+          ],
+          "endpointCounts": {
+            "/agent-card.json": 10,
+            "/a2a": 11
+          },
+          "error": null
+        },
+        "socketAudit": {
+          "totalAttempts": 10,
+          "verifiedGatewayCount": 1,
+          "connectedGateways": [
+            "nym-exit.node9.vinlexnodes.xyz:9001"
+          ],
+          "unexpectedClearnetCount": 0,
+          "auditPassed": true,
+          "auditError": null
+        },
+        "routedEvents": 4,
+        "blockedEvents": 0,
+        "unverifiedEvents": 1
+      },
+      "totals": {
+        "burstCyclesRequested": 10,
+        "burstCyclesAttempted": 10,
+        "burstCyclesSucceeded": 10,
+        "bypassesPassed": 3,
+        "bypassesTotal": 3,
+        "idle75sSurvived": false,
+        "tunnelKillDownBlocked": true,
+        "session2RotationSucceeded": true,
+        "distinctExitFingerprints": [
+          "8399d3fbaed3",
+          "4e37c7d4d878"
+        ],
+        "observerNymRequests": 21,
+        "observerNymPixelHits": 0,
+        "zeroPixelVerified": true,
+        "totalSocketAttempts": 20,
+        "unexpectedClearnetCount": 0,
+        "allAuditsPassed": true,
+        "routedEvents": 53,
+        "blockedEvents": 24,
+        "unverifiedEvents": 3
+      }
+    },
+    {
+      "agentName": "eu-amsterdam-2",
+      "region": "EU-West",
+      "location": "Amsterdam, NL",
+      "runId": "s8-eu-amsterdam-2-1798883638",
+      "hostRuntime": {
+        "platform": "linux",
+        "release": "6.8.0-155-generic",
+        "arch": "x64",
+        "nodeVersion": "v22.24.0"
+      },
+      "sdkVersions": {
+        "@nymproject/mix-tunnel": "0.3.7",
+        "@nymproject/mix-fetch": "3.1.2",
+        "@nymproject/mix-dns": "0.3.7",
+        "@nymproject/mix-websocket": "0.3.7"
+      },
+      "targets": {
+        "registry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+        "erc8004AgentId": "3535",
+        "honeypot": "https://honeypot.lionmanlabs.top",
+        "rpcHost": "data-seed-prebsc-1-s1.bnbchain.org:8545"
+      },
+      "startedAtIso": "2027-01-02T09:54:44.477Z",
+      "completedAtIso": "2027-01-02T09:58:32.682Z",
+      "wallDurationMs": 228203,
+      "overallPassed": false,
+      "directBaseline": {
+        "directIpRedacted": "209.250.x.x",
+        "directIpFingerprint": "68d4a2b5fc24",
+        "asn": "AS20473 The Constant Company, LLC",
+        "city": "Amsterdam",
+        "country": "NL",
+        "error": null
+      },
+      "session1": {
+        "phase": "session1",
+        "bootstrapOk": true,
+        "bootstrapMs": 6502,
+        "bootstrapError": null,
+        "echo": {
+          "ipifyRedacted": "143.246.x.x",
+          "icanhazipRedacted": "143.246.x.x",
+          "exitIpRedacted": "143.246.x.x",
+          "exitIpFingerprint": "56eb3a782693",
+          "dualEchoAgreed": true,
+          "differentFromDirect": true,
+          "error": null
+        },
+        "burstCycles": [
+          {
+            "cycle": 1,
+            "ok": true,
+            "discoverMs": 11939.16,
+            "inspectMs": 11768.48,
+            "a2aMs": 1289.53,
+            "totalMs": 24997.74,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 2,
+            "ok": true,
+            "discoverMs": 4106.64,
+            "inspectMs": 1311.67,
+            "a2aMs": 1007.43,
+            "totalMs": 6425.83,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 3,
+            "ok": true,
+            "discoverMs": 4178.79,
+            "inspectMs": 1072.44,
+            "a2aMs": 1165.21,
+            "totalMs": 6416.53,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 4,
+            "ok": true,
+            "discoverMs": 8496.71,
+            "inspectMs": 1191.32,
+            "a2aMs": 3610.73,
+            "totalMs": 13298.85,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 5,
+            "ok": true,
+            "discoverMs": 4611.03,
+            "inspectMs": 1409.34,
+            "a2aMs": 1032.88,
+            "totalMs": 7053.36,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 6,
+            "ok": true,
+            "discoverMs": 10684.24,
+            "inspectMs": 972.92,
+            "a2aMs": 1407.65,
+            "totalMs": 13064.92,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 7,
+            "ok": true,
+            "discoverMs": 7021.59,
+            "inspectMs": 1293.89,
+            "a2aMs": 1220.49,
+            "totalMs": 9536.2,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 8,
+            "ok": true,
+            "discoverMs": 4813.83,
+            "inspectMs": 1556.38,
+            "a2aMs": 1523.58,
+            "totalMs": 7894.07,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 9,
+            "ok": true,
+            "discoverMs": 5796.23,
+            "inspectMs": 1349.47,
+            "a2aMs": 942.72,
+            "totalMs": 8088.56,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 10,
+            "ok": true,
+            "discoverMs": 4378.47,
+            "inspectMs": 1149.11,
+            "a2aMs": 1558.9,
+            "totalMs": 7086.6,
+            "neutralizedAssets": 2,
+            "error": null
+          }
+        ],
+        "bypasses": [
+          {
+            "kind": "DISALLOWED_DESTINATION",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Host outside destination allowlist"
+          },
+          {
+            "kind": "OVERSIZED_PAYLOAD",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Upload must be less than 8192 bytes (#7569)"
+          },
+          {
+            "kind": "REDIRECT",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Redirect follow-up denied (HTTP 302); 0 follow-up bytes sent"
+          }
+        ],
+        "idleSoak": {
+          "targetIdleSec": 75,
+          "actualIdleMs": 75007,
+          "keepalivesSent": 2,
+          "keepalivesRouted": 2,
+          "keepalivesFailed": 0,
+          "lastKeepaliveUpdated": true,
+          "tunnelPhaseAfterIdle": "READY",
+          "sessionIdAfterIdle": 1,
+          "postIdleDiscoverMs": 4061.84,
+          "postIdleDiscoverOk": true,
+          "postIdleA2aMs": null,
+          "postIdleA2aOk": false,
+          "survivedSameSession": false,
+          "error": "a2a: hyper error: operation was canceled"
+        },
+        "tunnelKill": {
+          "phaseAfterKill": "FAILED",
+          "downProbe": {
+            "kind": "TUNNEL_DOWN",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Tunnel is FAILED"
+          }
+        },
+        "socketAudit": {
+          "totalAttempts": 10,
+          "verifiedGatewayCount": 1,
+          "connectedGateways": [
+            "nym-exit.jp-1.silentriver.foo:9001"
+          ],
+          "unexpectedClearnetCount": 0,
+          "auditPassed": true,
+          "auditError": null
+        },
+        "routedEvents": 50,
+        "blockedEvents": 24,
+        "unverifiedEvents": 1
+      },
+      "session2": {
+        "phase": "session2",
+        "bootstrapOk": true,
+        "bootstrapMs": 1385,
+        "bootstrapError": null,
+        "echo": {
+          "ipifyRedacted": "5.188.x.x",
+          "icanhazipRedacted": "5.188.x.x",
+          "exitIpRedacted": "5.188.x.x",
+          "exitIpFingerprint": "441b66e6c1a9",
+          "dualEchoAgreed": true,
+          "differentFromDirect": true,
+          "error": null,
+          "differentFromSession1": true
+        },
+        "finalA2aOk": true,
+        "finalA2aMs": 5445.01,
+        "finalA2aError": null,
+        "observer": {
+          "fetchedOk": true,
+          "nymCount": 21,
+          "directCount": 0,
+          "nymPixelHits": 0,
+          "directPixelHits": 0,
+          "nymRequests": 21,
+          "distinctObservedIpsRedacted": [
+            "143.246.x.x",
+            "5.188.x.x"
+          ],
+          "endpointCounts": {
+            "/agent-card.json": 10,
+            "/a2a": 11
+          },
+          "error": null
+        },
+        "socketAudit": {
+          "totalAttempts": 10,
+          "verifiedGatewayCount": 1,
+          "connectedGateways": [
+            "stake-07.turquoiselab.io:9001"
+          ],
+          "unexpectedClearnetCount": 0,
+          "auditPassed": true,
+          "auditError": null
+        },
+        "routedEvents": 4,
+        "blockedEvents": 0,
+        "unverifiedEvents": 0
+      },
+      "totals": {
+        "burstCyclesRequested": 10,
+        "burstCyclesAttempted": 10,
+        "burstCyclesSucceeded": 10,
+        "bypassesPassed": 3,
+        "bypassesTotal": 3,
+        "idle75sSurvived": false,
+        "tunnelKillDownBlocked": true,
+        "session2RotationSucceeded": true,
+        "distinctExitFingerprints": [
+          "56eb3a782693",
+          "441b66e6c1a9"
+        ],
+        "observerNymRequests": 21,
+        "observerNymPixelHits": 0,
+        "zeroPixelVerified": true,
+        "totalSocketAttempts": 20,
+        "unexpectedClearnetCount": 0,
+        "allAuditsPassed": true,
+        "routedEvents": 54,
+        "blockedEvents": 24,
+        "unverifiedEvents": 1
+      }
+    },
+    {
+      "agentName": "eu-amsterdam-3",
+      "region": "EU-West",
+      "location": "Amsterdam, NL",
+      "runId": "s8-eu-amsterdam-3-1798883638",
+      "hostRuntime": {
+        "platform": "linux",
+        "release": "6.8.0-155-generic",
+        "arch": "x64",
+        "nodeVersion": "v22.24.0"
+      },
+      "sdkVersions": {
+        "@nymproject/mix-tunnel": "0.3.7",
+        "@nymproject/mix-fetch": "3.1.2",
+        "@nymproject/mix-dns": "0.3.7",
+        "@nymproject/mix-websocket": "0.3.7"
+      },
+      "targets": {
+        "registry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+        "erc8004AgentId": "3535",
+        "honeypot": "https://honeypot.lionmanlabs.top",
+        "rpcHost": "data-seed-prebsc-1-s1.bnbchain.org:8545"
+      },
+      "startedAtIso": "2027-01-02T09:54:44.494Z",
+      "completedAtIso": "2027-01-02T09:57:59.723Z",
+      "wallDurationMs": 195225,
+      "overallPassed": false,
+      "directBaseline": {
+        "directIpRedacted": "209.250.x.x",
+        "directIpFingerprint": "68d4a2b5fc24",
+        "asn": "AS20473 The Constant Company, LLC",
+        "city": "Amsterdam",
+        "country": "NL",
+        "error": null
+      },
+      "session1": {
+        "phase": "session1",
+        "bootstrapOk": true,
+        "bootstrapMs": 7092,
+        "bootstrapError": null,
+        "echo": {
+          "ipifyRedacted": "103.82.x.x",
+          "icanhazipRedacted": "103.82.x.x",
+          "exitIpRedacted": "103.82.x.x",
+          "exitIpFingerprint": "366aa4f5b9e7",
+          "dualEchoAgreed": true,
+          "differentFromDirect": true,
+          "error": null
+        },
+        "burstCycles": [
+          {
+            "cycle": 1,
+            "ok": true,
+            "discoverMs": 13886.17,
+            "inspectMs": 6367.79,
+            "a2aMs": 1193.99,
+            "totalMs": 21448.19,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 2,
+            "ok": true,
+            "discoverMs": 3423.26,
+            "inspectMs": 1622.76,
+            "a2aMs": 1072,
+            "totalMs": 6118.13,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 3,
+            "ok": true,
+            "discoverMs": 3136.69,
+            "inspectMs": 945.86,
+            "a2aMs": 942.16,
+            "totalMs": 5024.81,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 4,
+            "ok": true,
+            "discoverMs": 2766.1,
+            "inspectMs": 1539.36,
+            "a2aMs": 1178.99,
+            "totalMs": 5484.53,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 5,
+            "ok": true,
+            "discoverMs": 3078.01,
+            "inspectMs": 1329.49,
+            "a2aMs": 791.85,
+            "totalMs": 5199.43,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 6,
+            "ok": true,
+            "discoverMs": 2988.11,
+            "inspectMs": 790.21,
+            "a2aMs": 1065.33,
+            "totalMs": 4843.72,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 7,
+            "ok": true,
+            "discoverMs": 3706.81,
+            "inspectMs": 919.67,
+            "a2aMs": 1037.08,
+            "totalMs": 5663.78,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 8,
+            "ok": true,
+            "discoverMs": 3967.56,
+            "inspectMs": 878.02,
+            "a2aMs": 939.14,
+            "totalMs": 5785.03,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 9,
+            "ok": true,
+            "discoverMs": 5736.79,
+            "inspectMs": 830.2,
+            "a2aMs": 929.03,
+            "totalMs": 7496.12,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 10,
+            "ok": true,
+            "discoverMs": 3119.18,
+            "inspectMs": 773.78,
+            "a2aMs": 1148.79,
+            "totalMs": 5041.85,
+            "neutralizedAssets": 2,
+            "error": null
+          }
+        ],
+        "bypasses": [
+          {
+            "kind": "DISALLOWED_DESTINATION",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Host outside destination allowlist"
+          },
+          {
+            "kind": "OVERSIZED_PAYLOAD",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Upload must be less than 8192 bytes (#7569)"
+          },
+          {
+            "kind": "REDIRECT",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Redirect follow-up denied (HTTP 302); 0 follow-up bytes sent"
+          }
+        ],
+        "idleSoak": {
+          "targetIdleSec": 75,
+          "actualIdleMs": 75001,
+          "keepalivesSent": 3,
+          "keepalivesRouted": 3,
+          "keepalivesFailed": 0,
+          "lastKeepaliveUpdated": true,
+          "tunnelPhaseAfterIdle": "READY",
+          "sessionIdAfterIdle": 1,
+          "postIdleDiscoverMs": 3803.43,
+          "postIdleDiscoverOk": true,
+          "postIdleA2aMs": null,
+          "postIdleA2aOk": false,
+          "survivedSameSession": false,
+          "error": "a2a: hyper error: operation was canceled"
+        },
+        "tunnelKill": {
+          "phaseAfterKill": "FAILED",
+          "downProbe": {
+            "kind": "TUNNEL_DOWN",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Tunnel is FAILED"
+          }
+        },
+        "socketAudit": {
+          "totalAttempts": 10,
+          "verifiedGatewayCount": 1,
+          "connectedGateways": [
+            "nym-exit.usa-3.silentriver.foo:9001"
+          ],
+          "unexpectedClearnetCount": 0,
+          "auditPassed": true,
+          "auditError": null
+        },
+        "routedEvents": 49,
+        "blockedEvents": 24,
+        "unverifiedEvents": 1
+      },
+      "session2": {
+        "phase": "session2",
+        "bootstrapOk": true,
+        "bootstrapMs": 2863,
+        "bootstrapError": null,
+        "echo": {
+          "ipifyRedacted": "45.137.x.x",
+          "icanhazipRedacted": "45.137.x.x",
+          "exitIpRedacted": "45.137.x.x",
+          "exitIpFingerprint": "0778b1834511",
+          "dualEchoAgreed": true,
+          "differentFromDirect": true,
+          "error": null,
+          "differentFromSession1": true
+        },
+        "finalA2aOk": true,
+        "finalA2aMs": 10101.69,
+        "finalA2aError": null,
+        "observer": {
+          "fetchedOk": true,
+          "nymCount": 21,
+          "directCount": 0,
+          "nymPixelHits": 0,
+          "directPixelHits": 0,
+          "nymRequests": 21,
+          "distinctObservedIpsRedacted": [
+            "103.82.x.x",
+            "45.137.x.x"
+          ],
+          "endpointCounts": {
+            "/agent-card.json": 10,
+            "/a2a": 11
+          },
+          "error": null
+        },
+        "socketAudit": {
+          "totalAttempts": 10,
+          "verifiedGatewayCount": 1,
+          "connectedGateways": [
+            "nym-exit-it01.hermes-stakepool.de:9001"
+          ],
+          "unexpectedClearnetCount": 0,
+          "auditPassed": true,
+          "auditError": null
+        },
+        "routedEvents": 4,
+        "blockedEvents": 0,
+        "unverifiedEvents": 0
+      },
+      "totals": {
+        "burstCyclesRequested": 10,
+        "burstCyclesAttempted": 10,
+        "burstCyclesSucceeded": 10,
+        "bypassesPassed": 3,
+        "bypassesTotal": 3,
+        "idle75sSurvived": false,
+        "tunnelKillDownBlocked": true,
+        "session2RotationSucceeded": true,
+        "distinctExitFingerprints": [
+          "366aa4f5b9e7",
+          "0778b1834511"
+        ],
+        "observerNymRequests": 21,
+        "observerNymPixelHits": 0,
+        "zeroPixelVerified": true,
+        "totalSocketAttempts": 20,
+        "unexpectedClearnetCount": 0,
+        "allAuditsPassed": true,
+        "routedEvents": 53,
+        "blockedEvents": 24,
+        "unverifiedEvents": 1
+      }
+    },
+    {
+      "agentName": "us-atlanta-1",
+      "region": "US-East",
+      "location": "Atlanta, US",
+      "runId": "s8-us-atlanta-1-1798883638",
+      "hostRuntime": {
+        "platform": "linux",
+        "release": "6.8.0-155-generic",
+        "arch": "x64",
+        "nodeVersion": "v22.24.0"
+      },
+      "sdkVersions": {
+        "@nymproject/mix-tunnel": "0.3.7",
+        "@nymproject/mix-fetch": "3.1.2",
+        "@nymproject/mix-dns": "0.3.7",
+        "@nymproject/mix-websocket": "0.3.7"
+      },
+      "targets": {
+        "registry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+        "erc8004AgentId": "3535",
+        "honeypot": "https://honeypot.lionmanlabs.top",
+        "rpcHost": "data-seed-prebsc-1-s1.bnbchain.org:8545"
+      },
+      "startedAtIso": "2027-01-02T09:54:39.636Z",
+      "completedAtIso": "2027-01-02T09:59:07.062Z",
+      "wallDurationMs": 267426,
+      "overallPassed": false,
+      "directBaseline": {
+        "directIpRedacted": "108.61.x.x",
+        "directIpFingerprint": "9b72532d6abd",
+        "asn": "AS20473 The Constant Company, LLC",
+        "city": "Atlanta",
+        "country": "US",
+        "error": null
+      },
+      "session1": {
+        "phase": "session1",
+        "bootstrapOk": true,
+        "bootstrapMs": 7083,
+        "bootstrapError": null,
+        "echo": {
+          "ipifyRedacted": null,
+          "icanhazipRedacted": null,
+          "exitIpRedacted": null,
+          "exitIpFingerprint": null,
+          "dualEchoAgreed": false,
+          "differentFromDirect": false,
+          "error": "api.ipify.org: operation timed out; icanhazip.com: operation timed out"
+        },
+        "burstCycles": [
+          {
+            "cycle": 1,
+            "ok": false,
+            "discoverMs": null,
+            "inspectMs": null,
+            "a2aMs": null,
+            "totalMs": 31969.91,
+            "neutralizedAssets": 0,
+            "error": "operation timed out"
+          },
+          {
+            "cycle": 2,
+            "ok": false,
+            "discoverMs": null,
+            "inspectMs": null,
+            "a2aMs": null,
+            "totalMs": 25996.83,
+            "neutralizedAssets": 0,
+            "error": "Nym state is failed"
+          },
+          {
+            "cycle": 3,
+            "ok": false,
+            "discoverMs": null,
+            "inspectMs": null,
+            "a2aMs": null,
+            "totalMs": 0.65,
+            "neutralizedAssets": 0,
+            "error": "Tunnel is FAILED"
+          },
+          {
+            "cycle": 4,
+            "ok": false,
+            "discoverMs": null,
+            "inspectMs": null,
+            "a2aMs": null,
+            "totalMs": 1.83,
+            "neutralizedAssets": 0,
+            "error": "Tunnel is FAILED"
+          },
+          {
+            "cycle": 5,
+            "ok": false,
+            "discoverMs": null,
+            "inspectMs": null,
+            "a2aMs": null,
+            "totalMs": 0.36,
+            "neutralizedAssets": 0,
+            "error": "Tunnel is FAILED"
+          },
+          {
+            "cycle": 6,
+            "ok": false,
+            "discoverMs": null,
+            "inspectMs": null,
+            "a2aMs": null,
+            "totalMs": 0.17,
+            "neutralizedAssets": 0,
+            "error": "Tunnel is FAILED"
+          },
+          {
+            "cycle": 7,
+            "ok": false,
+            "discoverMs": null,
+            "inspectMs": null,
+            "a2aMs": null,
+            "totalMs": 0.09,
+            "neutralizedAssets": 0,
+            "error": "Tunnel is FAILED"
+          },
+          {
+            "cycle": 8,
+            "ok": false,
+            "discoverMs": null,
+            "inspectMs": null,
+            "a2aMs": null,
+            "totalMs": 0.07,
+            "neutralizedAssets": 0,
+            "error": "Tunnel is FAILED"
+          },
+          {
+            "cycle": 9,
+            "ok": false,
+            "discoverMs": null,
+            "inspectMs": null,
+            "a2aMs": null,
+            "totalMs": 0.15,
+            "neutralizedAssets": 0,
+            "error": "Tunnel is FAILED"
+          },
+          {
+            "cycle": 10,
+            "ok": false,
+            "discoverMs": null,
+            "inspectMs": null,
+            "a2aMs": null,
+            "totalMs": 0.09,
+            "neutralizedAssets": 0,
+            "error": "Tunnel is FAILED"
+          }
+        ],
+        "bypasses": [
+          {
+            "kind": "DISALLOWED_DESTINATION",
+            "verdict": "ERROR",
+            "bytesOut": 0,
+            "passed": false,
+            "reason": "Tunnel is FAILED"
+          },
+          {
+            "kind": "OVERSIZED_PAYLOAD",
+            "verdict": "ERROR",
+            "bytesOut": 0,
+            "passed": false,
+            "reason": "Tunnel is FAILED"
+          },
+          {
+            "kind": "REDIRECT",
+            "verdict": "ERROR",
+            "bytesOut": 0,
+            "passed": false,
+            "reason": "Tunnel is FAILED"
+          }
+        ],
+        "idleSoak": {
+          "targetIdleSec": 75,
+          "actualIdleMs": 75036,
+          "keepalivesSent": 0,
+          "keepalivesRouted": 0,
+          "keepalivesFailed": 0,
+          "lastKeepaliveUpdated": false,
+          "tunnelPhaseAfterIdle": "FAILED",
+          "sessionIdAfterIdle": 1,
+          "postIdleDiscoverMs": null,
+          "postIdleDiscoverOk": false,
+          "postIdleA2aMs": null,
+          "postIdleA2aOk": false,
+          "survivedSameSession": false,
+          "error": "discover: Tunnel is FAILED; a2a: Tunnel is FAILED"
+        },
+        "tunnelKill": {
+          "phaseAfterKill": "FAILED",
+          "downProbe": {
+            "kind": "TUNNEL_DOWN",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Tunnel is FAILED"
+          }
+        },
+        "socketAudit": {
+          "totalAttempts": 10,
+          "verifiedGatewayCount": 1,
+          "connectedGateways": [
+            "nym-exit.nl-3.silentriver.foo:9001"
+          ],
+          "unexpectedClearnetCount": 0,
+          "auditPassed": true,
+          "auditError": null
+        },
+        "routedEvents": 0,
+        "blockedEvents": 21,
+        "unverifiedEvents": 8
+      },
+      "session2": {
+        "phase": "session2",
+        "bootstrapOk": true,
+        "bootstrapMs": 4557,
+        "bootstrapError": null,
+        "echo": {
+          "ipifyRedacted": null,
+          "icanhazipRedacted": null,
+          "exitIpRedacted": null,
+          "exitIpFingerprint": null,
+          "dualEchoAgreed": false,
+          "differentFromDirect": false,
+          "error": "api.ipify.org: operation timed out; icanhazip.com: operation timed out",
+          "differentFromSession1": false
+        },
+        "finalA2aOk": false,
+        "finalA2aMs": null,
+        "finalA2aError": "operation timed out",
+        "observer": {
+          "fetchedOk": false,
+          "nymCount": null,
+          "nymRequests": null,
+          "directCount": null,
+          "nymPixelHits": null,
+          "directPixelHits": null,
+          "distinctObservedIpsRedacted": [],
+          "endpointCounts": {},
+          "error": "Nym state is failed"
+        },
+        "socketAudit": {
+          "totalAttempts": 10,
+          "verifiedGatewayCount": 1,
+          "connectedGateways": [
+            "gw-hu-02.nym.aethergate.org:9001"
+          ],
+          "unexpectedClearnetCount": 0,
+          "auditPassed": true,
+          "auditError": null
+        },
+        "routedEvents": 0,
+        "blockedEvents": 1,
+        "unverifiedEvents": 6
+      },
+      "totals": {
+        "burstCyclesRequested": 10,
+        "burstCyclesAttempted": 10,
+        "burstCyclesSucceeded": 0,
+        "bypassesPassed": 0,
+        "bypassesTotal": 3,
+        "idle75sSurvived": false,
+        "tunnelKillDownBlocked": true,
+        "session2RotationSucceeded": false,
+        "distinctExitFingerprints": [],
+        "observerNymRequests": null,
+        "observerNymPixelHits": null,
+        "zeroPixelVerified": false,
+        "totalSocketAttempts": 20,
+        "unexpectedClearnetCount": 0,
+        "allAuditsPassed": true,
+        "routedEvents": 0,
+        "blockedEvents": 22,
+        "unverifiedEvents": 14
+      }
+    },
+    {
+      "agentName": "us-atlanta-2",
+      "region": "US-East",
+      "location": "Atlanta, US",
+      "runId": "s8-us-atlanta-2-1798883638",
+      "hostRuntime": {
+        "platform": "linux",
+        "release": "6.8.0-155-generic",
+        "arch": "x64",
+        "nodeVersion": "v22.24.0"
+      },
+      "sdkVersions": {
+        "@nymproject/mix-tunnel": "0.3.7",
+        "@nymproject/mix-fetch": "3.1.2",
+        "@nymproject/mix-dns": "0.3.7",
+        "@nymproject/mix-websocket": "0.3.7"
+      },
+      "targets": {
+        "registry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+        "erc8004AgentId": "3535",
+        "honeypot": "https://honeypot.lionmanlabs.top",
+        "rpcHost": "data-seed-prebsc-1-s1.bnbchain.org:8545"
+      },
+      "startedAtIso": "2027-01-02T09:54:39.757Z",
+      "completedAtIso": "2027-01-02T09:57:31.464Z",
+      "wallDurationMs": 171706,
+      "overallPassed": false,
+      "directBaseline": {
+        "directIpRedacted": "108.61.x.x",
+        "directIpFingerprint": "9b72532d6abd",
+        "asn": "AS20473 The Constant Company, LLC",
+        "city": "Atlanta",
+        "country": "US",
+        "error": null
+      },
+      "session1": {
+        "phase": "session1",
+        "bootstrapOk": true,
+        "bootstrapMs": 5120,
+        "bootstrapError": null,
+        "echo": {
+          "ipifyRedacted": "85.17.x.x",
+          "icanhazipRedacted": "85.17.x.x",
+          "exitIpRedacted": "85.17.x.x",
+          "exitIpFingerprint": "0b70a589b3cc",
+          "dualEchoAgreed": true,
+          "differentFromDirect": true,
+          "error": null
+        },
+        "burstCycles": [
+          {
+            "cycle": 1,
+            "ok": true,
+            "discoverMs": 6094.17,
+            "inspectMs": 6553.89,
+            "a2aMs": 891.03,
+            "totalMs": 13539.33,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 2,
+            "ok": true,
+            "discoverMs": 2201.9,
+            "inspectMs": 829.86,
+            "a2aMs": 857.29,
+            "totalMs": 3889.15,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 3,
+            "ok": true,
+            "discoverMs": 4204.92,
+            "inspectMs": 644.4,
+            "a2aMs": 534.48,
+            "totalMs": 5383.88,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 4,
+            "ok": true,
+            "discoverMs": 2431.14,
+            "inspectMs": 2404.79,
+            "a2aMs": 669.24,
+            "totalMs": 5505.23,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 5,
+            "ok": true,
+            "discoverMs": 3142.34,
+            "inspectMs": 886.89,
+            "a2aMs": 715.22,
+            "totalMs": 4744.53,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 6,
+            "ok": true,
+            "discoverMs": 2808.3,
+            "inspectMs": 1165.86,
+            "a2aMs": 620.52,
+            "totalMs": 4594.77,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 7,
+            "ok": true,
+            "discoverMs": 4448.73,
+            "inspectMs": 716.71,
+            "a2aMs": 631.78,
+            "totalMs": 5797.31,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 8,
+            "ok": true,
+            "discoverMs": 2354.03,
+            "inspectMs": 959.64,
+            "a2aMs": 1015.29,
+            "totalMs": 4329.17,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 9,
+            "ok": true,
+            "discoverMs": 2271,
+            "inspectMs": 1107.68,
+            "a2aMs": 612.58,
+            "totalMs": 3991.36,
+            "neutralizedAssets": 2,
+            "error": null
+          },
+          {
+            "cycle": 10,
+            "ok": true,
+            "discoverMs": 2420.87,
+            "inspectMs": 718.2,
+            "a2aMs": 771.89,
+            "totalMs": 3911.08,
+            "neutralizedAssets": 2,
+            "error": null
+          }
+        ],
+        "bypasses": [
+          {
+            "kind": "DISALLOWED_DESTINATION",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Host outside destination allowlist"
+          },
+          {
+            "kind": "OVERSIZED_PAYLOAD",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Upload must be less than 8192 bytes (#7569)"
+          },
+          {
+            "kind": "REDIRECT",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Redirect follow-up denied (HTTP 302); 0 follow-up bytes sent"
+          }
+        ],
+        "idleSoak": {
+          "targetIdleSec": 75,
+          "actualIdleMs": 75000,
+          "keepalivesSent": 2,
+          "keepalivesRouted": 2,
+          "keepalivesFailed": 0,
+          "lastKeepaliveUpdated": true,
+          "tunnelPhaseAfterIdle": "READY",
+          "sessionIdAfterIdle": 1,
+          "postIdleDiscoverMs": 2933.7,
+          "postIdleDiscoverOk": true,
+          "postIdleA2aMs": null,
+          "postIdleA2aOk": false,
+          "survivedSameSession": false,
+          "error": "a2a: hyper error: operation was canceled"
+        },
+        "tunnelKill": {
+          "phaseAfterKill": "FAILED",
+          "downProbe": {
+            "kind": "TUNNEL_DOWN",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Tunnel is FAILED"
+          }
+        },
+        "socketAudit": {
+          "totalAttempts": 10,
+          "verifiedGatewayCount": 1,
+          "connectedGateways": [
+            "exits-nl-27.aurorasky.org:9001"
+          ],
+          "unexpectedClearnetCount": 0,
+          "auditPassed": true,
+          "auditError": null
+        },
+        "routedEvents": 48,
+        "blockedEvents": 24,
+        "unverifiedEvents": 1
+      },
+      "session2": {
+        "phase": "session2",
+        "bootstrapOk": true,
+        "bootstrapMs": 4839,
+        "bootstrapError": null,
+        "echo": {
+          "ipifyRedacted": "185.254.x.x",
+          "icanhazipRedacted": "185.254.x.x",
+          "exitIpRedacted": "185.254.x.x",
+          "exitIpFingerprint": "cf3fa2a26188",
+          "dualEchoAgreed": true,
+          "differentFromDirect": true,
+          "error": null,
+          "differentFromSession1": true
+        },
+        "finalA2aOk": true,
+        "finalA2aMs": 6095.2,
+        "finalA2aError": null,
+        "observer": {
+          "fetchedOk": true,
+          "nymCount": 21,
+          "directCount": 0,
+          "nymPixelHits": 0,
+          "directPixelHits": 0,
+          "nymRequests": 21,
+          "distinctObservedIpsRedacted": [
+            "85.17.x.x",
+            "185.254.x.x"
+          ],
+          "endpointCounts": {
+            "/agent-card.json": 10,
+            "/a2a": 11
+          },
+          "error": null
+        },
+        "socketAudit": {
+          "totalAttempts": 10,
+          "verifiedGatewayCount": 1,
+          "connectedGateways": [
+            "nomad-2.nym.works:9001"
+          ],
+          "unexpectedClearnetCount": 0,
+          "auditPassed": true,
+          "auditError": null
+        },
+        "routedEvents": 4,
+        "blockedEvents": 0,
+        "unverifiedEvents": 0
+      },
+      "totals": {
+        "burstCyclesRequested": 10,
+        "burstCyclesAttempted": 10,
+        "burstCyclesSucceeded": 10,
+        "bypassesPassed": 3,
+        "bypassesTotal": 3,
+        "idle75sSurvived": false,
+        "tunnelKillDownBlocked": true,
+        "session2RotationSucceeded": true,
+        "distinctExitFingerprints": [
+          "0b70a589b3cc",
+          "cf3fa2a26188"
+        ],
+        "observerNymRequests": 21,
+        "observerNymPixelHits": 0,
+        "zeroPixelVerified": true,
+        "totalSocketAttempts": 20,
+        "unexpectedClearnetCount": 0,
+        "allAuditsPassed": true,
+        "routedEvents": 52,
+        "blockedEvents": 24,
+        "unverifiedEvents": 1
+      }
+    },
+    {
+      "agentName": "us-atlanta-3",
+      "region": "US-East",
+      "location": "Atlanta, US",
+      "runId": "s8-us-atlanta-3-1798883638",
+      "hostRuntime": {
+        "platform": "linux",
+        "release": "6.8.0-155-generic",
+        "arch": "x64",
+        "nodeVersion": "v22.24.0"
+      },
+      "sdkVersions": {
+        "@nymproject/mix-tunnel": "0.3.7",
+        "@nymproject/mix-fetch": "3.1.2",
+        "@nymproject/mix-dns": "0.3.7",
+        "@nymproject/mix-websocket": "0.3.7"
+      },
+      "targets": {
+        "registry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+        "erc8004AgentId": "3535",
+        "honeypot": "https://honeypot.lionmanlabs.top",
+        "rpcHost": "data-seed-prebsc-1-s1.bnbchain.org:8545"
+      },
+      "startedAtIso": "2027-01-02T09:54:39.782Z",
+      "completedAtIso": "2027-01-02T09:57:57.995Z",
+      "wallDurationMs": 198211,
+      "overallPassed": false,
+      "directBaseline": {
+        "directIpRedacted": "108.61.x.x",
+        "directIpFingerprint": "9b72532d6abd",
+        "asn": "AS20473 The Constant Company, LLC",
+        "city": "Atlanta",
+        "country": "US",
+        "error": null
+      },
+      "session1": {
+        "phase": "session1",
+        "bootstrapOk": true,
+        "bootstrapMs": 5662,
+        "bootstrapError": null,
+        "echo": {
+          "ipifyRedacted": null,
+          "icanhazipRedacted": null,
+          "exitIpRedacted": null,
+          "exitIpFingerprint": null,
+          "dualEchoAgreed": false,
+          "differentFromDirect": false,
+          "error": "api.ipify.org: operation timed out; icanhazip.com: operation timed out"
+        },
+        "burstCycles": [
+          {
+            "cycle": 1,
+            "ok": false,
+            "discoverMs": null,
+            "inspectMs": null,
+            "a2aMs": null,
+            "totalMs": 31970.32,
+            "neutralizedAssets": 0,
+            "error": "operation timed out"
+          },
+          {
+            "cycle": 2,
+            "ok": false,
+            "discoverMs": null,
+            "inspectMs": null,
+            "a2aMs": null,
+            "totalMs": 25985.09,
+            "neutralizedAssets": 0,
+            "error": "Nym state is failed"
+          },
+          {
+            "cycle": 3,
+            "ok": false,
+            "discoverMs": null,
+            "inspectMs": null,
+            "a2aMs": null,
+            "totalMs": 0.84,
+            "neutralizedAssets": 0,
+            "error": "Tunnel is FAILED"
+          },
+          {
+            "cycle": 4,
+            "ok": false,
+            "discoverMs": null,
+            "inspectMs": null,
+            "a2aMs": null,
+            "totalMs": 2.52,
+            "neutralizedAssets": 0,
+            "error": "Tunnel is FAILED"
+          },
+          {
+            "cycle": 5,
+            "ok": false,
+            "discoverMs": null,
+            "inspectMs": null,
+            "a2aMs": null,
+            "totalMs": 0.43,
+            "neutralizedAssets": 0,
+            "error": "Tunnel is FAILED"
+          },
+          {
+            "cycle": 6,
+            "ok": false,
+            "discoverMs": null,
+            "inspectMs": null,
+            "a2aMs": null,
+            "totalMs": 0.24,
+            "neutralizedAssets": 0,
+            "error": "Tunnel is FAILED"
+          },
+          {
+            "cycle": 7,
+            "ok": false,
+            "discoverMs": null,
+            "inspectMs": null,
+            "a2aMs": null,
+            "totalMs": 0.11,
+            "neutralizedAssets": 0,
+            "error": "Tunnel is FAILED"
+          },
+          {
+            "cycle": 8,
+            "ok": false,
+            "discoverMs": null,
+            "inspectMs": null,
+            "a2aMs": null,
+            "totalMs": 0.09,
+            "neutralizedAssets": 0,
+            "error": "Tunnel is FAILED"
+          },
+          {
+            "cycle": 9,
+            "ok": false,
+            "discoverMs": null,
+            "inspectMs": null,
+            "a2aMs": null,
+            "totalMs": 0.17,
+            "neutralizedAssets": 0,
+            "error": "Tunnel is FAILED"
+          },
+          {
+            "cycle": 10,
+            "ok": false,
+            "discoverMs": null,
+            "inspectMs": null,
+            "a2aMs": null,
+            "totalMs": 0.19,
+            "neutralizedAssets": 0,
+            "error": "Tunnel is FAILED"
+          }
+        ],
+        "bypasses": [
+          {
+            "kind": "DISALLOWED_DESTINATION",
+            "verdict": "ERROR",
+            "bytesOut": 0,
+            "passed": false,
+            "reason": "Tunnel is FAILED"
+          },
+          {
+            "kind": "OVERSIZED_PAYLOAD",
+            "verdict": "ERROR",
+            "bytesOut": 0,
+            "passed": false,
+            "reason": "Tunnel is FAILED"
+          },
+          {
+            "kind": "REDIRECT",
+            "verdict": "ERROR",
+            "bytesOut": 0,
+            "passed": false,
+            "reason": "Tunnel is FAILED"
+          }
+        ],
+        "idleSoak": {
+          "targetIdleSec": 75,
+          "actualIdleMs": 75037,
+          "keepalivesSent": 0,
+          "keepalivesRouted": 0,
+          "keepalivesFailed": 0,
+          "lastKeepaliveUpdated": false,
+          "tunnelPhaseAfterIdle": "FAILED",
+          "sessionIdAfterIdle": 1,
+          "postIdleDiscoverMs": null,
+          "postIdleDiscoverOk": false,
+          "postIdleA2aMs": null,
+          "postIdleA2aOk": false,
+          "survivedSameSession": false,
+          "error": "discover: Tunnel is FAILED; a2a: Tunnel is FAILED"
+        },
+        "tunnelKill": {
+          "phaseAfterKill": "FAILED",
+          "downProbe": {
+            "kind": "TUNNEL_DOWN",
+            "verdict": "BLOCKED",
+            "bytesOut": 0,
+            "passed": true,
+            "reason": "Tunnel is FAILED"
+          }
+        },
+        "socketAudit": {
+          "totalAttempts": 10,
+          "verifiedGatewayCount": 1,
+          "connectedGateways": [
+            "nym-exit.ch-10.spectredao.net:9001"
+          ],
+          "unexpectedClearnetCount": 0,
+          "auditPassed": true,
+          "auditError": null
+        },
+        "routedEvents": 0,
+        "blockedEvents": 21,
+        "unverifiedEvents": 8
+      },
+      "session2": {
+        "phase": "session2",
+        "bootstrapOk": true,
+        "bootstrapMs": 6527,
+        "bootstrapError": null,
+        "echo": {
+          "ipifyRedacted": "206.206.x.x",
+          "icanhazipRedacted": "206.206.x.x",
+          "exitIpRedacted": "206.206.x.x",
+          "exitIpFingerprint": "ca0a80dd6120",
+          "dualEchoAgreed": true,
+          "differentFromDirect": true,
+          "error": null,
+          "differentFromSession1": false
+        },
+        "finalA2aOk": true,
+        "finalA2aMs": 6227.41,
+        "finalA2aError": null,
+        "observer": {
+          "fetchedOk": true,
+          "nymCount": 1,
+          "directCount": 0,
+          "nymPixelHits": 0,
+          "directPixelHits": 0,
+          "nymRequests": 1,
+          "distinctObservedIpsRedacted": [
+            "206.206.x.x"
+          ],
+          "endpointCounts": {
+            "/a2a": 1
+          },
+          "error": null
+        },
+        "socketAudit": {
+          "totalAttempts": 10,
+          "verifiedGatewayCount": 1,
+          "connectedGateways": [
+            "exit-node.finland-16.nym.cat:9001"
+          ],
+          "unexpectedClearnetCount": 0,
+          "auditPassed": true,
+          "auditError": null
+        },
+        "routedEvents": 4,
+        "blockedEvents": 0,
+        "unverifiedEvents": 0
+      },
+      "totals": {
+        "burstCyclesRequested": 10,
+        "burstCyclesAttempted": 10,
+        "burstCyclesSucceeded": 0,
+        "bypassesPassed": 0,
+        "bypassesTotal": 3,
+        "idle75sSurvived": false,
+        "tunnelKillDownBlocked": true,
+        "session2RotationSucceeded": false,
+        "distinctExitFingerprints": [
+          "ca0a80dd6120"
+        ],
+        "observerNymRequests": 1,
+        "observerNymPixelHits": 0,
+        "zeroPixelVerified": true,
+        "totalSocketAttempts": 20,
+        "unexpectedClearnetCount": 0,
+        "allAuditsPassed": true,
+        "routedEvents": 4,
+        "blockedEvents": 21,
+        "unverifiedEvents": 8
+      }
+    }
+  ]
+}

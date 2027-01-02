@@ -239,3 +239,21 @@ Executed in parallel across 3 continents from `2027-01-01T17:14:06.074Z` to `202
 - All six agents blocked the tunnel-down probe and bootstrapped Session #2. Five confirmed a changed exit via both echo services and completed the final A2A call (median `7,393 ms`). On `ap-tokyo-1`, both echo calls and A2A timed out. Its observer request returned `Nym state is failed`, with 0 unexpected clearnet socket observations.
 
 Bootstrap latency was `10,045 ms` p50 and `14,859 ms` p95. Burst discovery, inspection and A2A p50 were `3,765 / 1,058 / 969 ms` and p95 were `10,110 / 9,677 / 2,393 ms`. Salted IP fingerprints distinguished the two exits sharing the redacted `185.100.x.x` prefix.
+
+## Post-Audit Pure-VPS 3-Continent Large-Sample Verification (Commit `5f1df70`)
+
+Executed strictly on 3 independent public cloud Linux VPS hosts (zero local workstation traffic) from `2027-01-02T09:53:58Z` to `2027-01-02T09:59:25Z` (`327.0 s` wall time) running **9 concurrent agents x 10 burst cycles (90 full cycles)** against BSC Testnet ERC-8004 Agent `#3535`, hardened `https://honeypot.lionmanlabs.top` (strict `runId` server-side zero-pixel verification + `401` unauth reset guard), and live Nym Mainnet. Full redacted proof: [reports/pure-vps-soak-proof.json](reports/pure-vps-soak-proof.json).
+
+| Agent | Region / ASN | Direct IP | S1 Boot / Exit | Burst (10x) | p50 Disc / Insp / A2A | Bypasses | 75s Idle (#7558) | S2 Rotation (#7548) | Server Nym / Pixels | SocketAudit (Unexp) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `ap-tokyo-1` | AP-Northeast (Tokyo, JP, AS141995 Contabo Asia Private Limited) | `13.140.x.x` | `10314 ms` / `185.186.x.x` | `10/10` | `3629 / 961 / 915 ms` | `4/4` (`0B`) | RPC OK, A2A FAIL | OK (`185.99.x.x`) | `21` / `0` | `20` (`0`) |
+| `ap-tokyo-2` | AP-Northeast (Tokyo, JP, AS141995 Contabo Asia Private Limited) | `13.140.x.x` | `11957 ms` / `46.29.x.x` | `10/10` | `3606 / 968 / 850 ms` | `4/4` (`0B`) | RPC OK, A2A FAIL | OK (`188.172.x.x`) | `21` / `0` | `20` (`0`) |
+| `ap-tokyo-3` | AP-Northeast (Tokyo, JP, AS141995 Contabo Asia Private Limited) | `13.140.x.x` | `9214 ms` / `94.16.x.x` | `10/10` | `3389 / 979 / 924 ms` | `4/4` (`0B`) | RPC OK, A2A FAIL | FAIL (`none`) | `n/a` / `n/a` | `14` (`2`) |
+| `eu-amsterdam-1` | EU-West (Amsterdam, NL, AS20473 The Constant Company, LLC) | `209.250.x.x` | `5149 ms` / `213.210.x.x` | `10/10` | `4089 / 879 / 1019 ms` | `4/4` (`0B`) | RPC OK, A2A FAIL | OK (`152.53.x.x`) | `21` / `0` | `20` (`0`) |
+| `eu-amsterdam-2` | EU-West (Amsterdam, NL, AS20473 The Constant Company, LLC) | `209.250.x.x` | `6502 ms` / `143.246.x.x` | `10/10` | `4814 / 1294 / 1220 ms` | `4/4` (`0B`) | RPC OK, A2A FAIL | OK (`5.188.x.x`) | `21` / `0` | `20` (`0`) |
+| `eu-amsterdam-3` | EU-West (Amsterdam, NL, AS20473 The Constant Company, LLC) | `209.250.x.x` | `7092 ms` / `103.82.x.x` | `10/10` | `3137 / 920 / 1037 ms` | `4/4` (`0B`) | RPC OK, A2A FAIL | OK (`45.137.x.x`) | `21` / `0` | `20` (`0`) |
+| `us-atlanta-1` | US-East (Atlanta, US, AS20473 The Constant Company, LLC) | `108.61.x.x` | `7083 ms` / `none` | `0/10` | `- / - / - ms` | `1/4` (`0B`) | RPC FAIL, A2A FAIL | FAIL (`none`) | `n/a` / `n/a` | `20` (`0`) |
+| `us-atlanta-2` | US-East (Atlanta, US, AS20473 The Constant Company, LLC) | `108.61.x.x` | `5120 ms` / `85.17.x.x` | `10/10` | `2431 / 887 / 669 ms` | `4/4` (`0B`) | RPC OK, A2A FAIL | OK (`185.254.x.x`) | `21` / `0` | `20` (`0`) |
+| `us-atlanta-3` | US-East (Atlanta, US, AS20473 The Constant Company, LLC) | `108.61.x.x` | `5662 ms` / `none` | `0/10` | `- / - / - ms` | `1/4` (`0B`) | RPC FAIL, A2A FAIL | FAIL (`206.206.x.x`) | `1` / `0` | `20` (`0`) |
+
+- **Fleet totals (commit `5f1df70`):** `17/18` isolated Nym sessions across `17` distinct entry gateways and `14` distinct exit fingerprints (bootstrap p50 `6527 ms`, p95 `11957 ms`); `70/90` burst cycles passed (Discover p50 `3720.26 ms`, Inspect p50 `972.94 ms`, A2A p50 `948.49 ms`); `30/36` bypass probes `BLOCKED (0B)`; `7/9` post-75s-idle RPC passed (`16` keepalives routed, `0/9` post-idle A2A); `6/9` strict `#7548` rotations passed; `127` server-observed Nym requests with **`0` tracking pixel hits** (`7/9` strict `nymRequests > 0` verified); **`174` SocketAudit TCP/TLS observations with `2` unexpected clearnet socket observations** (`overallPassed: 0/9`).

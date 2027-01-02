@@ -116,6 +116,8 @@ The soak ran from `2027-01-01T17:14:06.074Z` to `2027-01-01T17:18:36.002Z` (`269
 - The keepalive did not probe the honeypot origin. A closed, stale HTTP keep-alive connection on that origin is one hypothesis. The archived proof's explanation lacks server-side TCP logs to establish the cause. The transport fails closed and does not automatically retry the POST.
 - All six agents blocked the tunnel-down probe and bootstrapped Session #2. Five confirmed a changed exit via both echo services and completed the final A2A call (median `7,393 ms`). On `ap-tokyo-1`, both echo calls and A2A timed out. Its observer request returned `Nym state is failed`, with 0 unexpected clearnet socket observations.
 
+- **Post-Audit Pure-VPS 9-Agent x 10-Cycle Run (Commit `5f1df70`, US-East Atlanta + EU-West Amsterdam + AP-Northeast Tokyo, zero local Mac traffic):** `70/90` burst cycles passed (A2A p50 `948.49 ms`), `30/36` bypasses blocked (`0B`), `14` distinct Nym exits, `127` server-observed Nym requests / **`0` pixel hits**, **`174` SocketAudit observations (`2` unexpected)** ([reports/pure-vps-soak-proof.json](reports/pure-vps-soak-proof.json)).
+
 ## Quickstart & Reproducible Verification
 
 Requires Node.js `>= 22.0.0` and npm workspaces. Run from the repository root:
