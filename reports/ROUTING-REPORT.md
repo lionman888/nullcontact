@@ -5,7 +5,7 @@
 ## Live gate
 
 BSC Testnet 0x61, block 0x90cba27, registry 0x8004A818BFB912233c491871b3d84c89A494BD9e.
-Protected TCP/TLS observations 670, unexpected 0.
+Protected TCP/TLS observations 670, 0 unexpected clearnet socket observations.
 Live requests and policy events 347, routed 130.
 Echo comparisons used full IP addresses before any masking.
 
@@ -26,6 +26,14 @@ Echo comparisons used full IP addresses before any masking.
 | LIVE | TUNNEL_DOWN | BLOCKED | 0 |
 
 ## Measurements
+
+To run a new paired comparison from the repository root, use
+
+```sh
+npm run report -- --honeypot-url https://honeypot.lionmanlabs.top --registry 0x8004A818BFB912233c491871b3d84c89A494BD9e --agent-id 3535 --samples 20
+```
+
+The report command replaces `proof.json` and `ROUTING-REPORT.md` in `./reports`. Append `--out-dir ./reports/new-run` to preserve the archived files.
 
 Times are in milliseconds. The compact JSON direct percentiles describe warm requests.
 
@@ -139,6 +147,21 @@ See [proof.json](proof.json) for every live event, timing, socket attempt and co
 - exits-nl-21.aurorasky.org:9001 - NYM_ENTRY_OR_DIRECTORY. SDK directory access or gateway link
 - adelita.noisk8.xyz:9001 - NYM_ENTRY_OR_DIRECTORY. SDK directory access or gateway link
 
+### Browser connect-src
+
+The production Nginx CSP permits `'self'`, `wss:` for entry gateways, and the following HTTPS origins. This allowlist describes browser permissions. The inventory above lists observed CLI traffic.
+
+- `https://honeypot.lionmanlabs.top` for the explicit Mixnet-OFF baseline, including the deliberate tracking pixel request.
+- Nym 0.3.7 directory and frontdoor hosts
+  - `https://validator.nymtech.net`
+  - `https://rpc.nymtech.net`
+  - `https://cdn1.media-platform.net`
+  - `https://nym-frontdoor.global.ssl.fastly.net`
+  - `https://nym-frontdoor.vercel.app`
+  - `https://nymvpn.com`
+  - `https://edge1.streaming-gateway.com`
+  - `https://nymvpn-frontdoor.global.ssl.fastly.net`
+
 ## Installed SDKs
 
 - @nymproject/mix-tunnel 0.3.7
@@ -148,7 +171,7 @@ See [proof.json](proof.json) for every live event, timing, socket attempt and co
 
 ## Limits
 
-- Node net.Socket.connect and tls.connect observe attempts, sometimes twice per link. They cannot see pre-existing sockets, OS DNS, UDP, native addons, captured function references, or uninstrumented threads and child processes. Gateway host and WSS port are checked against the SDK directory response or operator pins. At least one gateway must connect. This trusts that directory and does not authenticate peers.
+- SocketAudit uses in-process Node TCP/TLS socket observation (net.Socket.prototype.connect / tls.connect). These hooks may count a link twice. They cannot see pre-existing sockets, OS DNS, UDP, native addons, captured function references, or uninstrumented threads and child processes. Gateway host and WSS port are checked against the SDK directory response or operator pins. At least one gateway must connect. This trusts that directory and does not authenticate peers.
 - The client IP is visible to its gateway. Directory lookups, entry links and explicit OFF baselines are clearnet.
 - TLS protects contents in transit. Operators, collusion, timing, payload identifiers and on-chain activity can still link users.
 - Echo differences and socket observations are local evidence, not an anonymity guarantee or independent attestation.
@@ -156,29 +179,63 @@ See [proof.json](proof.json) for every live event, timing, socket attempt and co
 - BLOCKED redirects retain the initial body byte count. No follow-up is sent. Byte counts exclude framing.
 - The 30s keepalive checks liveness (#7558). The request line, headers, body and 512 bytes of headroom must total under 8192 bytes (#7569).
 - Fresh isolates avoid one-shot WASM reuse (#7548). CLI exit and explicit DoH settings address #7570.
-- No funds move. A configured HTTPS honeypot is independent of the optional registry checks.
+- The routing benchmark sends no transactions. A configured HTTPS honeypot is independent of the optional registry checks.
 - Cold includes client connection setup and Nym bootstrap. OS DNS and upstream caches may persist. Warm means primed client, not guaranteed TCP reuse.
 - Each warm window includes an untimed successful prime. The OFF metadata body is passed to the sanitizer as inline JSON.
 - Timings exclude failed observations. Failure rates include unmeasured attempts after setup or priming failure.
 
+## Hostile Server Observation Diff (Server-Observed, Redacted)
+
+The isolated run (`runId=stage4-proof-01`) used `https://honeypot.lionmanlabs.top`. The explicit Direct Baseline deliberately fetches `/pixel.png` and exposes the operator IP to the honeypot. Redaction masks the IP in the console and exports by default. The protected run below made no pixel requests.
+
+| Mode | Endpoint | Observed IP (Redacted) | Tracking Pixel Hit | Provenance Note |
+| --- | --- | --- | --- | --- |
+| DIRECT_BASELINE | /agent-card.json | 154.44.x.x | no | Agent registration metadata requested [ipSource=x-real-ip] |
+| NYM_PROTECTED | /agent-card.json | 152.53.x.x | no | Agent registration metadata requested [ipSource=x-real-ip] |
+| NYM_PROTECTED | /a2a | 152.53.x.x | no | A2A endpoint contacted [ipSource=x-real-ip] |
+| DIRECT_BASELINE | /pixel.png | 154.44.x.x | YES | IP-logging tracking pixel fetched [ipSource=x-real-ip] |
+
+Summary: Direct Baseline = `2` requests, **`1` tracking pixel hit** (`154.44.x.x`); NullContact via Nym = `2` requests, **`0` tracking pixel hits** (`152.53.x.x`; both `image` and `avatar` pixels neutralized pre-egress). Full artifact: [hostile-server-diff.json](hostile-server-diff.json).
+
+## Verified Onchain Write and Recovery Evidence (BSC Testnet, Chain 97)
+
+Live Step 3 in the browser signs a new transaction locally and leaves it unbroadcast (`SIGNED_LOCAL`, `blockNumber: null`). Block `151825195` belongs only to the historical CLI update. The browser checks that receipt separately by transaction hash and success status.
+
+The historical funded CLI run used a disposable local-signing burner (`0x363981A57379Da8b220E1A8bc901e043fF31D4e4`, zero MetaMask RPC leak) strictly over live Nym Mainnet against official ERC-8004 `IdentityRegistry` (`0x8004A818BFB912233c491871b3d84c89A494BD9e`). Full artifact: [testnet-write-proof.json](testnet-write-proof.json).
+
+| Step | Method | Precomputed == Confirmed Tx Hash | Block | Gas Used | Nym Latency | Result |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| 1. Mint Agent #3535 | `register(string)` | `0xd606c314472c94ed3325cadf4424f1ecf2a323535b5ea2fa587efd75b903bcbc` | 151825160 | 177792 | 1747 ms | CONFIRMED (Session #1) |
+| 2. Update Agent URI | `setAgentURI(uint256,string)` | `0x1ac7611e6952b133bc7b948691cdd4a6a7facfbe6851d8f4105a392a33c51513` | 151825195 | 47121 | 814 ms | CONFIRMED (Session #1) |
+| 3. Timeout Recovery Drill | `recoverAfterUnknown` | `0x1ac7611e6952b133bc7b948691cdd4a6a7facfbe6851d8f4105a392a33c51513` | 151825195 | 0 (no resend) | rotated | UNKNOWN -> Verified confirmed on Session #2 (`0` duplicate broadcasts) |
+
+During Session #1, the in-process `SocketAudit` recorded `10` TCP/TLS observations (`validator.nymtech.net:443` and `gateway11.lunardao.net:9001`) with **0 unexpected clearnet socket observations**.
+
 ## Multi-Region Multi-Agent Stress & Soak Test (3 Continents | 6 Concurrent Agents | macOS + Linux)
 
-Executed in parallel across 3 continents (`2027-01-01T17:14:05Z` to `2027-01-01T17:18:36Z`, `~4m31s` wall time) using the reusable pure-ASCII CLI `packages/verifier/src/soak.ts` (`npm run soak`) against official BSC Testnet ERC-8004 Agent `#3535` (`0x8004A818BFB912233c491871b3d84c89A494BD9e`), live `https://honeypot.lionmanlabs.top` (unique `runId` per agent), and live Nym Mainnet (`@nymproject/mix-fetch@3.1.2`, `@nymproject/mix-tunnel@0.3.7`, `@nymproject/mix-dns@0.3.7`, `@nymproject/mix-websocket@0.3.7`, `forceTls: true`, `1.1.1.1`/`8.8.8.8` DoH, 30s keepalive `#7558`). Full redacted artifact: [multi-region-soak-proof.json](multi-region-soak-proof.json).
+Executed in parallel across 3 continents from `2027-01-01T17:14:06.074Z` to `2027-01-01T17:18:36.002Z` (`269.9 s`) using the reusable pure-ASCII CLI [`packages/verifier/src/soak.ts`](../packages/verifier/src/soak.ts) (`npm run soak`) against official BSC Testnet ERC-8004 Agent `#3535` (`0x8004A818BFB912233c491871b3d84c89A494BD9e`), live `https://honeypot.lionmanlabs.top` (unique `runId` per agent), and live Nym Mainnet (`@nymproject/mix-fetch@3.1.2`, `@nymproject/mix-tunnel@0.3.7`, `@nymproject/mix-dns@0.3.7`, `@nymproject/mix-websocket@0.3.7`, `forceTls: true`, `1.1.1.1`/`8.8.8.8` DoH, 30s keepalive `#7558`). Full redacted artifact: [multi-region-soak-proof.json](multi-region-soak-proof.json).
 
 ### Per-Agent Live Results (All IPs Redacted to `/16`)
 
 | Agent | Region / OS / ASN | Direct IP | S1 Boot / Exit | Burst (5x) | p50 Disc / Insp / A2A | Bypasses | 75s Idle (#7558) | S2 Rotation (#7548) | Server Nym / Pixels | SocketAudit (Unexpected) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `us-west-1` | US-West (LA, macOS 25.3.0, AS979) | `154.44.x.x` | `13,264 ms` / `103.82.x.x` | `5/5` | `3,912 / 1,696 / 938 ms` | `4/4` (`0B`) | `3/3` KA, RPC OK (`3,860 ms`), A2A stale-pool | OK (`12,352 ms`, `185.165.x.x`) | `11` / `0` | `20` (`0`) |
-| `us-west-2` | US-West (LA, macOS 25.3.0, AS979) | `154.44.x.x` | `14,859 ms` / `207.244.x.x` | `5/5` | `4,819 / 1,219 / 1,224 ms` | `4/4` (`0B`) | `2/2` KA, RPC OK (`3,786 ms`), A2A stale-pool | OK (`11,870 ms`, `185.100.x.x`) | `11` / `0` | `20` (`0`) |
-| `ap-tokyo-1` | AP-Northeast (Tokyo, Ubuntu 24.04, AS141995) | `13.140.x.x` | `9,560 ms` / `91.226.x.x` | `5/5` | `3,281 / 1,261 / 1,295 ms` | `4/4` (`0B`) | `2/2` KA, RPC OK (`3,410 ms`), A2A stale-pool | Boot OK (`14,330 ms`), exit timeout (fail-closed) | `10` / `0` (OOB) | `20` (`0`) |
-| `ap-tokyo-2` | AP-Northeast (Tokyo, Ubuntu 24.04, AS141995) | `13.140.x.x` | `13,511 ms` / `93.115.x.x` | `5/5` | `3,731 / 1,082 / 1,000 ms` | `4/4` (`0B`) | `3/3` KA, RPC OK (`3,682 ms`), A2A stale-pool | OK (`10,045 ms`, `91.201.x.x`) | `11` / `0` | `20` (`0`) |
-| `eu-frankfurt-1` | EU-Central (Frankfurt, Ubuntu 24.04, AS20473) | `104.238.x.x` | `2,256 ms` / `185.100.x.x` | `5/5` | `2,806 / 799 / 895 ms` | `4/4` (`0B`) | `2/2` KA, RPC OK (`2,664 ms`), A2A stale-pool | OK (`2,269 ms`, `137.74.x.x`) | `11` / `0` | `20` (`0`) |
-| `eu-frankfurt-2` | EU-Central (Frankfurt, Ubuntu 24.04, AS20473) | `104.238.x.x` | `2,468 ms` / `213.210.x.x` | `5/5` | `3,414 / 952 / 798 ms` | `4/4` (`0B`) | `2/2` KA, RPC OK (`2,828 ms`), A2A stale-pool | OK (`3,409 ms`, `109.192.x.x`) | `11` / `0` | `20` (`0`) |
+| `us-west-1` | US-West (LA, macOS 25.3.0, AS979) | `154.44.x.x` | `13,264 ms` / `103.82.x.x` | `5/5` | `3,912 / 1,696 / 938 ms` | `4/4` (`0B`) | `3/3` KA, RPC OK (`3,860 ms`), A2A canceled | OK (`12,352 ms`, `185.165.x.x`) | `11` / `0` | `20` (`0`) |
+| `us-west-2` | US-West (LA, macOS 25.3.0, AS979) | `154.44.x.x` | `14,859 ms` / `207.244.x.x` | `5/5` | `4,819 / 1,219 / 1,224 ms` | `4/4` (`0B`) | `2/2` KA, RPC OK (`3,786 ms`), A2A canceled | OK (`11,870 ms`, `185.100.x.x`) | `11` / `0` | `20` (`0`) |
+| `ap-tokyo-1` | AP-Northeast (Tokyo, Ubuntu 24.04, AS141995) | `13.140.x.x` | `9,560 ms` / `91.226.x.x` | `5/5` | `3,281 / 1,261 / 1,295 ms` | `4/4` (`0B`) | `2/2` KA, RPC OK (`3,410 ms`), A2A canceled | Boot OK (`14,330 ms`), echo/A2A timeout (fail-closed) | `10` / `0` (OOB) | `20` (`0`) |
+| `ap-tokyo-2` | AP-Northeast (Tokyo, Ubuntu 24.04, AS141995) | `13.140.x.x` | `13,511 ms` / `93.115.x.x` | `5/5` | `3,731 / 1,082 / 1,000 ms` | `4/4` (`0B`) | `3/3` KA, RPC OK (`3,682 ms`), A2A canceled | OK (`10,045 ms`, `91.201.x.x`) | `11` / `0` | `20` (`0`) |
+| `eu-frankfurt-1` | EU-Central (Frankfurt, Ubuntu 24.04, AS20473) | `104.238.x.x` | `2,256 ms` / `185.100.x.x` | `5/5` | `2,806 / 799 / 895 ms` | `4/4` (`0B`) | `2/2` KA, RPC OK (`2,664 ms`), A2A canceled | OK (`2,269 ms`, `137.74.x.x`) | `11` / `0` | `20` (`0`) |
+| `eu-frankfurt-2` | EU-Central (Frankfurt, Ubuntu 24.04, AS20473) | `104.238.x.x` | `2,468 ms` / `213.210.x.x` | `5/5` | `3,414 / 952 / 798 ms` | `4/4` (`0B`) | `2/2` KA, RPC OK (`2,828 ms`), A2A canceled | OK (`3,409 ms`, `109.192.x.x`) | `11` / `0` | `20` (`0`) |
 
-### Fleet Aggregate & Honest Empirical Findings
+### Fleet summary
 
-- **Fleet coverage & routing isolation:** `12/12` Worker-isolated Nym sessions bootstrapped across `12` distinct Nym entry gateways (bootstrap p50 `10,045 ms`, p95 `14,859 ms`; EU-Central `2.26-3.41 s` vs AP-Northeast `9.56-14.33 s` vs US-West `11.87-14.86 s`), observing `11` distinct Nym exit IPs via dual echo (`100%` different from host direct IPs; salted fingerprint check distinguishes `us-west-2` S2 `185.100.x.x` from `eu-frankfurt-1` S1 `185.100.x.x`). Hardened `SocketAudit` recorded **`120` TCP/TLS socket attempts with `0` unexpected clearnet sockets (`6/6` audits passed)**.
-- **Burst stress & zero-leak enforcement:** **`30/30` (`100%`)** full `Discover -> Inspect -> A2A` cycles passed (p50 `3,765 ms` discover / `1,058 ms` inspect / `969 ms` A2A; p95 `10,110 ms` / `9,677 ms` / `2,393 ms`). **`24/24` (`100%`)** bypass drills (`DISALLOWED_DESTINATION`, `OVERSIZED_PAYLOAD #7569`, live `REDIRECT /redirect-trap`, post-kill `TUNNEL_DOWN`) returned `BLOCKED` with `0` denied bytes sent. Server-side honeypot logs confirmed **`65` Nym requests (`55` verified in-band over Nym + `10` verified out-of-band for `ap-tokyo-1`) and `0` tracking pixel hits** (`60` embedded metadata pixels neutralized pre-egress + `6` live 302 redirect traps denied).
-- **Empirical `#7558` 75s idle finding (reported honestly without cherry-picking):** Across **`6/6` agents**, the 30s keepalive (`eth_chainId`) routed `14/14` (`100%`) probes cleanly, kept Session `#1` `READY` past the 60s upstream IPR drop threshold, and immediately succeeded on post-idle `discoverAgent(3535)` (`6/6`, p50 `3,410 ms`). However, on **`6/6` agents**, the immediately following `POST /a2a` to `honeypot.lionmanlabs.top` failed with `hyper error: operation was canceled` because Nginx's default `65s` keep-alive closed the idle connection to the honeypot during the 75s sleep (while only the RPC host was probed) and `smolmix-wasm`'s `hyper` pool attempted to reuse the stale half-closed connection. NullContact failed closed with `0` clearnet fallback.
-- **Empirical `#7548` rotation finding:** **`6/6`** agents proved `killTunnel()` -> `TUNNEL_DOWN` (`BLOCKED`, `0B`) and cleanly booted Worker-isolated Session `#2`; **`5/6` (`83.3%`)** completed fresh-exit dual echo (`5/5` distinct from Session `#1`) and final `POST /a2a` (p50 `7,393 ms`). **`1/6`** (`ap-tokyo-1` Session `#2`, gateway `nym-exit-6.openstake.net:9001`) hit a real live Nym Mainnet exit timeout (`operation timed out` -> `Nym state is failed`) and failed closed with `0` clearnet sockets.
+| Overall result | Burst | Bypass probes | Keepalives | Post-idle RPC | Post-idle A2A | S2 rotation | Server Nym / pixels | Socket observations / unexpected |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `overallPassed: 0/6` | 30/30 | 24/24 | 14/14 | 6/6 | 0/6 | 5/6 | 65 / 0 | 120 / 0 |
+
+- All `12/12` sessions bootstrapped across `12` distinct entry gateways. The two echo services agreed on each of the `11` observed exits. All differed from their respective direct IPs. The in-process socket audits recorded `120` TCP/TLS observations and **0 unexpected clearnet socket observations**.
+- The fleet completed `30/30` burst cycles. All `24/24` policy probes (disallowed destination, oversized payload, redirect and tunnel down) blocked the denied request with `0` bytes sent to the denied destination. Honeypot logs showed `65` Nym requests and `0` pixel hits. Of these requests, `55` were verified in-band and `10` were checked out-of-band for `ap-tokyo-1`.
+- After 75s idle, `14/14` keepalives had reached the RPC host and `6/6` post-idle RPC calls (`discoverAgent(3535)`) succeeded, with a median of `3,410 ms`. First-attempt post-idle `POST /a2a` success was `0/6`. All six returned `hyper error: operation was canceled` with `0` clearnet fallbacks.
+- The keepalive did not probe the honeypot origin. A closed, stale HTTP keep-alive connection on that origin is one hypothesis. The archived proof's explanation lacks server-side TCP logs to establish the cause. The transport fails closed and does not automatically retry the POST.
+- All six agents blocked the tunnel-down probe and bootstrapped Session #2. Five confirmed a changed exit via both echo services and completed the final A2A call (median `7,393 ms`). On `ap-tokyo-1`, both echo calls and A2A timed out. Its observer request returned `Nym state is failed`, with 0 unexpected clearnet socket observations.
+
+Bootstrap latency was `10,045 ms` p50 and `14,859 ms` p95. Burst discovery, inspection and A2A p50 were `3,765 / 1,058 / 969 ms` and p95 were `10,110 / 9,677 / 2,393 ms`. Salted IP fingerprints distinguished the two exits sharing the redacted `185.100.x.x` prefix.

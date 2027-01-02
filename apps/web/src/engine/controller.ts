@@ -18,6 +18,7 @@ import {
   Erc8004Client,
   NullContactTransport,
   createIsolatedNymBackend,
+  type BypassKind,
 } from '@nullcontact/transport';
 import { encodeFunctionData, keccak256 } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
@@ -36,8 +37,7 @@ import type {
 const DEFAULT_HONEYPOT_ORIGIN = 'https://honeypot.lionmanlabs.top';
 const DEFAULT_RPC_URL = DEFAULT_BSC_TESTNET_RPC_URL;
 const DEFAULT_AGENT_ID = DEFAULT_BSC_TESTNET_ERC8004_AGENT_ID;
-const VERIFIED_TESTNET_TX_HASH = '0x1ac7611e6952b133bc7b948691cdd4a6a7facfbe6851d8f4105a392a33c51513';
-const NYM_UA_DEFAULT = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 (mix-fetch 3.1.2)';
+export const HISTORICAL_URI_UPDATE_TX_HASH = '0x1ac7611e6952b133bc7b948691cdd4a6a7facfbe6851d8f4105a392a33c51513';
 
 // Strictly RFC 5737 documentation IPs and RFC 5398 documentation ASNs for Offline Replay.
 // Zero real/personal operator IPs are hardcoded anywhere in source.
@@ -118,11 +118,11 @@ function replayExit(sessionId: number) {
   return REPLAY_EXITS[(Math.max(1, sessionId) - 1) % REPLAY_EXITS.length]!;
 }
 
-function mapProbeFromEvent(ev: EgressFlowEvent): UiFlowEvent['probe'] {
+function mapProbeFromEvent(ev: Pick<EgressFlowEvent, 'method'>): UiFlowEvent['probe'] {
   if (ev.method === 'IMG_PIXEL_BLOCKED' || ev.method === 'IMG_BLOCKED') return 'pixel';
-  if (ev.method === 'OVERSIZED_PAYLOAD') return 'oversize';
+  if (ev.method === 'OVERSIZED_PAYLOAD') return 'oversized';
   if (ev.method === 'REDIRECT') return 'redirect';
-  if (ev.method === 'TUNNEL_DOWN') return 'tunnel-down';
+  if (ev.method === 'TUNNEL_DOWN') return 'tunnelDown';
   if (ev.method === 'DISALLOWED_DESTINATION') return 'disallowed';
   if (ev.method === 'PRIVACY_DOWNGRADE') return 'downgrade';
   return undefined;
@@ -145,7 +145,10 @@ export class NullContactController {
   private readonly listeners = new Set<() => void>();
   private readonly burnerKey = generatePrivateKey();
   private readonly burnerAccount = privateKeyToAccount(this.burnerKey);
-  private runId = crypto.randomUUID();
+  private directRunId = crypto.randomUUID();
+  private nymRun: { id: string; sessionId: number } | null = null;
+  private desiredMode: AppMode;
+  private transition = Promise.resolve();
   private transport: NullContactTransport | null = null;
   private erc8004: Erc8004Client | null = null;
   private unsubTransport: (() => void) | null = null;
@@ -156,18 +159,19 @@ export class NullContactController {
   private snapshot: ConsoleSnapshot;
 
   constructor(initialMode: AppMode = 'LIVE_NYM') {
-    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : 'Chrome/131.0.0.0';
+    this.desiredMode = initialMode;
     this.snapshot = {
       mode: initialMode,
       view: 'console',
       filter: 'ALL',
-      redact: false,
+      redact: true,
       simulateTimeout: true,
       tunnel: idleTunnel(0),
       events: [],
       observations: [],
       card: null,
       tx: idleTx(this.burnerAccount.address, 0),
+      verifiedHistoricalTx: null,
       txLog: {},
       rawTx: null,
       quote: null,
@@ -179,7 +183,7 @@ export class NullContactController {
       payloadTab: 'response',
       directEchoIp: null,
       directEchoAsn: null,
-      directUserAgent: ua,
+      directUserAgent: '',
       nymEchoIp: null,
       nymEchoCountry: null,
       agentId: DEFAULT_AGENT_ID,
@@ -206,31 +210,43 @@ export class NullContactController {
     }
   }
 
-  private wait(ms: number): Promise<void> {
-    const mine = this.epoch;
+  private assertCurrent(mine: number): void {
+    if (mine !== this.epoch) throw CANCELLED;
+  }
+
+  private commit(mine: number, patch: Partial<ConsoleSnapshot>): void {
+    this.assertCurrent(mine);
+    this.update(patch);
+    // A subscriber may synchronously request a reset.
+    this.assertCurrent(mine);
+  }
+
+  private wait(mine: number, ms: number): Promise<void> {
+    this.assertCurrent(mine);
     return new Promise((resolve, reject) => {
       setTimeout(() => (mine === this.epoch ? resolve() : reject(CANCELLED)), ms);
     });
   }
 
-  private nextId(prefix = 'flow'): string {
-    return `${prefix}-${String(++this.seq).padStart(4, '0')}`;
+  private nextId(mine: number): string {
+    this.assertCurrent(mine);
+    return `flow-${String(++this.seq).padStart(4, '0')}`;
   }
 
-  private pushEvent(event: UiFlowEvent): UiFlowEvent {
+  private pushEvent(mine: number, event: UiFlowEvent): UiFlowEvent {
     const events = [...this.snapshot.events, event];
     const selectedId = this.follow ? event.id : this.snapshot.selectedId;
-    this.update({ events, selectedId });
+    this.commit(mine, { events, selectedId });
     return event;
   }
 
-  private patchEvent(id: string, patch: Partial<UiFlowEvent>): void {
+  private patchEvent(mine: number, id: string, patch: Partial<UiFlowEvent>): void {
     const events = this.snapshot.events.map((ev) => (ev.id === id ? { ...ev, ...patch } : ev));
-    this.update({ events });
+    this.commit(mine, { events });
   }
 
-  private pushObservation(obs: UiObservation): UiObservation {
-    this.update({ observations: [...this.snapshot.observations, obs] });
+  private pushObservation(mine: number, obs: UiObservation): UiObservation {
+    this.commit(mine, { observations: [...this.snapshot.observations, obs] });
     return obs;
   }
 
@@ -272,19 +288,34 @@ export class NullContactController {
     });
   }
 
-  async setMode(mode: AppMode): Promise<void> {
-    if (mode === this.snapshot.mode) return;
-    await this.reset(mode);
+  async setMode(mode: AppMode): Promise<boolean> {
+    if (mode !== this.desiredMode) return this.reset(mode);
+    const mine = this.epoch;
+    await this.transition;
+    return mine === this.epoch && this.snapshot.mode === mode;
   }
 
-  async reset(targetMode: AppMode = this.snapshot.mode): Promise<void> {
-    this.epoch++;
-    this.seq = 0;
-    this.runId = crypto.randomUUID();
-    this.follow = true;
-    await this.teardownLiveTransport();
+  reset(targetMode: AppMode = this.desiredMode): Promise<boolean> {
+    return this.switchSession(targetMode, false).done;
+  }
 
-    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : 'Chrome/131.0.0.0';
+  private switchSession(targetMode: AppMode, demo: boolean) {
+    this.desiredMode = targetMode;
+    const mine = ++this.epoch;
+    this.transition = this.transition.then(async () => {
+      await this.teardownLiveTransport();
+      if (mine === this.epoch) this.initializeSession(targetMode, demo);
+    });
+    const done = this.transition.then(() => mine === this.epoch);
+    this.update({ busy: demo ? 'demo' : 'reset' });
+    return { mine, done };
+  }
+
+  private initializeSession(targetMode: AppMode, demo: boolean): void {
+    this.seq = 0;
+    this.directRunId = crypto.randomUUID();
+    this.nymRun = null;
+    this.follow = true;
     this.snapshot = {
       ...this.snapshot,
       mode: targetMode,
@@ -294,10 +325,11 @@ export class NullContactController {
       observations: [],
       card: null,
       tx: idleTx(this.burnerAccount.address, 0),
+      verifiedHistoricalTx: null,
       txLog: {},
       rawTx: null,
       quote: null,
-      busy: null,
+      busy: demo ? 'demo' : null,
       stepInfo: {},
       outcome: null,
       selectedId: null,
@@ -305,12 +337,12 @@ export class NullContactController {
       payloadTab: 'response',
       directEchoIp: null,
       directEchoAsn: null,
-      directUserAgent: ua,
+      directUserAgent: '',
       nymEchoIp: null,
       nymEchoCountry: null,
     };
     if (targetMode === 'OFFLINE_REPLAY') {
-      this.seedReplay(true);
+      this.seedReplay(!demo);
     } else {
       this.update({});
     }
@@ -356,20 +388,22 @@ export class NullContactController {
         method: displayMethod,
         probe: mapProbeFromEvent(ev),
         basis: ev.verdict === 'ROUTED'
-          ? 'Returned through Nym session #' + ev.sessionId + '. Local log only: verify against hostile server log & external capture.'
+          ? 'Response received through Nym session #' + ev.sessionId + '. Local transport evidence only.'
           : ev.verdict === 'BLOCKED'
             ? 'Blocked in NullContact policy layer before any clearnet fallback.'
             : 'No verified delivery proof yet.',
       };
       const prevSelected = this.snapshot.selectedId;
-      this.pushEvent(uiEv);
+      this.pushEvent(mine, uiEv);
       // Do not let background /observer/events polls steal selection from the main action row.
       if (uiEv.path.startsWith('/observer/events') && prevSelected) {
-        this.update({ selectedId: prevSelected });
+        this.commit(mine, { selectedId: prevSelected });
       }
-      this.update({
-        tunnel: transport.status,
-        ...(ev.exitIpObserved ? { nymEchoIp: ev.exitIpObserved, nymEchoCountry: transport.status.exitCountry } : {}),
+      const tunnel = transport.status;
+      this.commit(mine, {
+        tunnel,
+        nymEchoIp: tunnel.phase === 'READY' ? tunnel.exitIp : null,
+        nymEchoCountry: tunnel.phase === 'READY' ? tunnel.exitCountry : null,
       });
     });
     const erc8004 = new Erc8004Client({
@@ -380,7 +414,7 @@ export class NullContactController {
       demoHoneypotOrigins: [this.snapshot.honeypotOrigin],
       onTx: (record) => {
         if (mine !== this.epoch) return;
-        this.update({
+        this.commit(mine, {
           tx: record,
           txLog: { ...this.snapshot.txLog, [record.txState]: Date.now() },
         });
@@ -392,123 +426,144 @@ export class NullContactController {
   }
 
   private async runLiveEchoCheck(transport: NullContactTransport, mine: number): Promise<void> {
-    this.update({ nymEchoIp: null, nymEchoCountry: null });
-    try {
-      const res = await transport.guardedFetch(
-        this.snapshot.honeypotOrigin + '/echo',
-        { method: 'GET' },
-        { flowStage: 'ECHO', timeoutMs: 25_000 },
-      );
-      if (mine !== this.epoch) return;
-      if (res.ok) {
-        const data = (await res.json()) as { ip?: string; country?: string | null };
-        this.update({
-          tunnel: transport.status,
-          nymEchoIp: data.ip ?? transport.status.exitIp,
-          nymEchoCountry: data.country ?? transport.status.exitCountry,
-        });
-        return;
+    for (const url of [this.snapshot.honeypotOrigin + '/echo', 'https://api.ipify.org/?format=json']) {
+      this.assertCurrent(mine);
+      try {
+        const res = await transport.guardedFetch(url, { method: 'GET' }, { flowStage: 'ECHO', timeoutMs: 25_000 });
+        this.assertCurrent(mine);
+        // Only use the validated IP/country pair recorded by the transport.
+        const status = transport.status;
+        if (res.ok && status.exitIp) {
+          this.commit(mine, { tunnel: status, nymEchoIp: status.exitIp, nymEchoCountry: status.exitCountry });
+          return;
+        }
+      } catch {
+        this.assertCurrent(mine);
       }
-    } catch {
-      // Fallback to ipify strictly through Nym if honeypot DNS is not yet live
-    }
-    try {
-      const res = await transport.guardedFetch(
-        'https://api.ipify.org/?format=json',
-        { method: 'GET' },
-        { flowStage: 'ECHO', timeoutMs: 25_000 },
-      );
-      if (mine !== this.epoch) return;
-      if (res.ok) {
-        const data = (await res.json()) as { ip?: string };
-        this.update({
-          tunnel: transport.status,
-          nymEchoIp: data.ip ?? transport.status.exitIp,
-        });
-      }
-    } catch {
-      // Leave exit IP null/unverified honestly if both echo endpoints fail
     }
   }
 
-  private async ensureLiveTunnelReady(): Promise<{ transport: NullContactTransport; erc8004: Erc8004Client }> {
-    const mine = this.epoch;
-    const pair = this.ensureLiveTransport();
-    if (pair.transport.status.phase !== 'READY') {
-      this.update({
-        tunnel: { ...pair.transport.status, phase: 'BOOTSTRAPPING' },
-        nymEchoIp: null,
-        nymEchoCountry: null,
-        outcome: {
-          verdict: 'UNVERIFIED',
-          title: 'Bootstrapping live Nym WASM mix-tunnel (3-hop Sphinx circuit)...',
-          code: '@nymproject/mix-tunnel@0.3.7 + DoH 1.1.1.1/8.8.8.8',
-          tab: 'request',
-          link: 'View waterfall',
-        },
+  private async startTunnel(transport: NullContactTransport, mine: number, rotation?: string): Promise<void> {
+    this.commit(mine, {
+      tunnel: { ...transport.status, phase: rotation ? 'ROTATING' : 'BOOTSTRAPPING', exitIp: null, exitCountry: null },
+      nymEchoIp: null,
+      nymEchoCountry: null,
+      ...(!rotation && { outcome: {
+        verdict: 'UNVERIFIED' as const,
+        title: 'startingNym' as const,
+        code: '@nymproject/mix-tunnel@0.3.7 + DoH 1.1.1.1/8.8.8.8',
+        tab: 'request' as const,
+        link: 'viewWaterfall' as const,
+      } }),
+    });
+    try {
+      const status = await (rotation ? transport.rotateSession(rotation) : transport.bootstrap());
+      this.assertCurrent(mine);
+      if (status.phase !== 'READY') throw new Error('Nym tunnel failed to become ready');
+      this.commit(mine, { tunnel: status });
+    } catch (error) {
+      this.commit(mine, {
+        tunnel: { ...transport.status, phase: 'FAILED', exitIp: null, exitCountry: null },
+        nymEchoIp: null, nymEchoCountry: null,
       });
-      const status = await pair.transport.bootstrap();
-      if (mine !== this.epoch) throw CANCELLED;
-      this.update({ tunnel: status });
-      await this.runLiveEchoCheck(pair.transport, mine);
+      throw error;
     }
+    await this.runLiveEchoCheck(transport, mine);
+  }
+
+  private async ensureLiveTunnelReady(mine: number) {
+    this.assertCurrent(mine);
+    const pair = this.ensureLiveTransport();
+    if (pair.transport.status.phase !== 'READY') await this.startTunnel(pair.transport, mine);
+    this.assertCurrent(mine);
+    // Keepalive can rotate the backend independently of the manual controls.
+    const { sessionId } = pair.transport.status;
+    if (this.nymRun?.sessionId !== sessionId) this.nymRun = { id: crypto.randomUUID(), sessionId };
     return pair;
   }
 
-  // Strictly read /observer/events THROUGH Nym mixFetch so the hostile server
-  // cannot correlate operator direct IP and Nym exit IP by timing.
-  private async refreshLiveObservationsViaNym(transport: NullContactTransport, mine: number): Promise<void> {
-    try {
-      const fetchObs = async (withRunId: boolean): Promise<HostileServerObservation[]> => {
-        const url = new URL('/observer/events', this.snapshot.honeypotOrigin);
-        if (withRunId) url.searchParams.set('runId', this.runId);
-        const res = await transport.guardedFetch(
-          url.href,
-          { method: 'GET', headers: withRunId ? { 'X-NullContact-Run-Id': this.runId } : undefined },
-          { flowStage: 'INSPECT', timeoutMs: 20_000 },
-        );
-        if (!res.ok) return [];
-        const data = (await res.json()) as { observations?: HostileServerObservation[] };
-        return data.observations ?? [];
-      };
-      // Read run-scoped Direct Baseline observations + default-bucket Nym observations
-      // (onchain tokenURI & A2A endpoints do not carry per-visitor runId headers).
-      const [runObs, defaultObs] = await Promise.all([fetchObs(true), fetchObs(false)]);
-      if (mine !== this.epoch) return;
-      const merged = new Map<string, HostileServerObservation>();
-      for (const o of runObs) merged.set(o.id, o);
-      for (const o of defaultObs) {
-        if (o.mode === 'NYM_PROTECTED') merged.set(o.id, o);
-      }
-      const observations: UiObservation[] = Array.from(merged.values())
-        .sort((a, b) => a.timestampMs - b.timestampMs)
-        .map((o) => ({
-          ...o,
-          sessionId: o.mode === 'NYM_PROTECTED' ? Math.max(1, transport.status.sessionId) : 0,
-          method: o.endpoint === '/a2a' ? 'POST' : 'GET',
-        }));
-      this.update({ observations });
-    } catch {
-      // Keep existing observations if honeypot observer is unreachable
+  private scopedTarget(target: string, path: '/agent-card.json' | '/a2a'): string {
+    const url = new URL(target);
+    if (url.origin !== this.snapshot.honeypotOrigin || url.pathname !== path) return target;
+    if (!this.nymRun || this.nymRun.sessionId !== this.transport?.status.sessionId) {
+      throw new Error('Nym session changed before the request');
     }
+    url.searchParams.set('runId', this.nymRun.id);
+    return url.href;
+  }
+
+  // Each protected session has its own bucket, separate from the deliberate direct control.
+  // Read both through Nym only. Never import the public default buffer.
+  private async refreshLiveObservationsViaNym(transport: NullContactTransport, mine: number): Promise<void> {
+    this.assertCurrent(mine);
+    const run = this.nymRun;
+    if (!run || run.sessionId !== transport.status.sessionId) return;
+    const { sessionId } = run;
+    const read = async (runId: string, session: number): Promise<UiObservation[]> => {
+      const url = new URL('/observer/events', this.snapshot.honeypotOrigin);
+      url.searchParams.set('runId', runId);
+      try {
+        const res = await transport.guardedFetch(url.href, {
+          method: 'GET', headers: { 'X-NullContact-Run-Id': runId },
+        }, { flowStage: 'INSPECT', timeoutMs: 20_000 });
+        if (!res.ok || mine !== this.epoch) return [];
+        const data = await res.json() as { runId?: string; observations?: HostileServerObservation[] };
+        if (!Array.isArray(data.observations) || data.runId !== runId) return [];
+        const rows: UiObservation[] = [];
+        for (const row of data.observations) {
+          if ('runId' in row && row.runId !== runId) continue;
+          if (!row.id || !Number.isFinite(row.timestampMs) || typeof row.observedIp !== 'string' ||
+              typeof row.userAgent !== 'string' || typeof row.trackingPixelHit !== 'boolean') return [];
+          const pixel = row.endpoint === '/pixel.png' || row.trackingPixelHit;
+          const mode = session ? 'NYM_PROTECTED' : 'DIRECT_BASELINE';
+          // A browser auto-load would omit the mode header. Count it against its bucket.
+          if (row.mode !== mode && !pixel) continue;
+          const method = row.endpoint === '/a2a' ? 'POST' : 'GET';
+          if (row.method !== method) return [];
+          if (!pixel && row.endpoint !== '/agent-card.json' && row.endpoint !== '/a2a') continue;
+          rows.push({ ...row, mode, runId, sessionId: session, method });
+        }
+        return rows;
+      } catch {
+        return [];
+      }
+    };
+    const [protectedRows, directRows] = await Promise.all([
+      read(run.id, sessionId),
+      this.snapshot.directEchoIp ? read(this.directRunId, 0) : [],
+    ]);
+    this.assertCurrent(mine);
+    const historical = this.snapshot.observations.filter(o => o.sessionId > 0 && o.sessionId !== sessionId);
+    const observations = [...historical, ...protectedRows, ...directRows]
+      .sort((a, b) => a.timestampMs - b.timestampMs);
+    this.commit(mine, { observations });
   }
 
   async runDirectBaselineLive(): Promise<boolean> {
-    if (this.snapshot.busy) return false;
+    if (this.snapshot.busy || this.snapshot.mode !== 'LIVE_NYM') return false;
     const mine = this.epoch;
+    this.update({ busy: 'baseline' });
+    try {
+      return await this.executeBaseline(mine);
+    } finally {
+      if (mine === this.epoch) this.update({ busy: null });
+    }
+  }
+
+  private async executeBaseline(mine: number): Promise<boolean> {
+    if (mine !== this.epoch) return false;
     const origin = this.snapshot.honeypotOrigin;
     const host = new URL(origin).host;
-    this.update({ busy: 'baseline' });
     try {
       const echo = await runDirectEcho(origin);
       if (mine !== this.epoch) return false;
-      this.update({
+      this.commit(mine, {
         directEchoIp: echo.ip,
         directEchoAsn: echo.asn,
         directUserAgent: echo.userAgent,
       });
-      this.pushEvent({
-        id: this.nextId(),
+      this.pushEvent(mine, {
+        id: this.nextId(mine),
         sessionId: 0,
         timestampMs: Date.now(),
         flowStage: 'ECHO',
@@ -523,16 +578,16 @@ export class NullContactController {
         bytesIn: echo.bytesIn,
         exitIpObserved: echo.ip,
         evidenceSource: 'SERVER_OBSERVED',
-        statusCode: 200,
+        statusCode: echo.status,
         breakdown: null,
         basis: 'Honeypot echo recorded your direct operator IP outside Nym. Browser Fetch API hides exact request header byte size.',
         responseText: JSON.stringify({ ip: echo.ip, ipSource: echo.ipSource, asn: echo.asn }, null, 2),
       });
 
-      const cardRes = await runDirectBaselineFetch(origin, '/agent-card.json', this.runId);
+      const cardRes = await runDirectBaselineFetch(origin, '/agent-card.json', this.directRunId);
       if (mine !== this.epoch) return false;
-      this.pushEvent({
-        id: this.nextId(),
+      this.pushEvent(mine, {
+        id: this.nextId(mine),
         sessionId: 0,
         timestampMs: Date.now(),
         flowStage: 'INSPECT',
@@ -546,17 +601,17 @@ export class NullContactController {
         bytesOut: 0,
         bytesIn: cardRes.bytesIn,
         exitIpObserved: echo.ip,
-        evidenceSource: 'SERVER_OBSERVED',
+        evidenceSource: 'LOCALLY_OBSERVED',
         statusCode: cardRes.status,
         breakdown: null,
-        basis: 'Hostile server access log recorded direct operator IP.',
+        basis: 'Direct card response received. Source IP is from the baseline echo.',
         responseText: cardRes.bodyText,
       });
 
-      const pixelRes = await runDirectBaselineFetch(origin, '/pixel.png', this.runId);
+      const pixelRes = await runDirectBaselineFetch(origin, '/pixel.png', this.directRunId);
       if (mine !== this.epoch) return false;
-      this.pushEvent({
-        id: this.nextId(),
+      this.pushEvent(mine, {
+        id: this.nextId(mine),
         sessionId: 0,
         timestampMs: Date.now(),
         flowStage: 'INSPECT',
@@ -570,50 +625,62 @@ export class NullContactController {
         bytesOut: 0,
         bytesIn: pixelRes.bytesIn,
         exitIpObserved: echo.ip,
-        evidenceSource: 'SERVER_OBSERVED',
+        evidenceSource: 'LOCALLY_OBSERVED',
         statusCode: pixelRes.status,
         breakdown: null,
-        basis: 'Tracking pixel hit logged operator IP on hostile server.',
+        basis: 'Direct pixel response received. Source IP is from the baseline echo.',
         responseText: pixelRes.bodyText,
       });
       return true;
     } catch (error) {
       if (mine !== this.epoch) return false;
       const msg = error instanceof Error ? error.message : 'Direct baseline failed';
-      this.update({
+      this.commit(mine, {
         outcome: {
           verdict: 'UNVERIFIED',
-          title: 'Honeypot direct baseline unreachable (' + msg + ')',
-          code: 'Ensure ' + origin + ' DNS + TLS is live, or switch to Replay.',
+          title: 'baselineFailed', values: { error: msg },
+          code: origin,
           tab: 'request',
-          link: 'View status',
+          link: 'viewStatus',
         },
       });
       return false;
-    } finally {
-      if (mine === this.epoch) this.update({ busy: null });
     }
   }
 
   async runStep(step: StepId): Promise<boolean> {
     if (this.snapshot.busy) return false;
     const mine = this.epoch;
+    this.update({ busy: step });
+    try {
+      return await this.executeStep(step, mine);
+    } catch (error) {
+      if (error === CANCELLED) return false;
+      throw error;
+    } finally {
+      if (mine === this.epoch) this.update({ busy: null });
+    }
+  }
+
+  private async executeStep(step: StepId, mine: number): Promise<boolean> {
+    if (mine !== this.epoch) return false;
     const started = Date.now();
     this.follow = true;
-    this.update({
-      busy: step,
+    this.commit(mine, {
+      outcome: null,
+      ...(step === 'sign' && { verifiedHistoricalTx: null }),
+      ...(step === 'a2a' && { quote: null }),
       inspectorTab: 'request',
       stepInfo: { ...this.snapshot.stepInfo, [step]: { running: true } },
     });
     try {
       if (this.snapshot.mode === 'OFFLINE_REPLAY') {
-        await this.runReplayStep(step);
+        await this.runReplayStep(step, mine);
       } else {
-        await this.runLiveStep(step);
+        await this.runLiveStep(step, mine);
       }
       if (mine !== this.epoch) return false;
-      this.update({
-        busy: null,
+      this.commit(mine, {
         stepInfo: {
           ...this.snapshot.stepInfo,
           [step]: { ms: Date.now() - started, at: Date.now() },
@@ -623,42 +690,30 @@ export class NullContactController {
     } catch (error) {
       if (error === CANCELLED || mine !== this.epoch) return false;
       const msg = error instanceof Error ? error.message : 'Step failed';
-      this.update({
-        busy: null,
+      this.commit(mine, {
         stepInfo: { ...this.snapshot.stepInfo, [step]: { error: msg } },
         outcome: {
           verdict: 'UNVERIFIED',
-          title: 'Step ' + step + ' stopped: ' + msg,
-          code: 'Switch to Replay in top bar if network/DNS is unavailable.',
-          tab: 'request',
-          link: 'Inspect last event',
+          title: 'stepFailed', values: { step, error: msg },
+          code: step === 'sign' ? HISTORICAL_URI_UPDATE_TX_HASH : '',
+          tab: step === 'sign' ? 'tx' : 'request',
+          link: step === 'sign' ? 'viewTx' : 'lastEvent',
         },
       });
       return false;
     }
   }
 
-  async runFullDemo(): Promise<void> {
+  async runFullDemo(mode: AppMode = this.desiredMode): Promise<void> {
     if (this.snapshot.busy) return;
-    if (this.snapshot.mode === 'OFFLINE_REPLAY') {
-      await this.reset('OFFLINE_REPLAY');
-      this.seedReplay(false);
-    }
-    const mine = this.epoch;
-    this.update({ busy: 'demo' });
+    const { mine, done } = this.switchSession(mode, true);
     const steps: StepId[] = ['discover', 'a2a', 'sign', 'bypass', 'kill'];
     try {
-      if (this.snapshot.mode === 'LIVE_NYM') {
-        this.update({ busy: null });
-        const baselineOk = await this.runDirectBaselineLive();
-        if (!baselineOk || mine !== this.epoch) return;
-      }
+      if (!(await done) || mine !== this.epoch) return;
+      if (mode === 'LIVE_NYM' && !(await this.executeBaseline(mine))) return;
       for (const id of steps) {
-        if (mine !== this.epoch) return;
-        this.update({ busy: null });
-        const ok = await this.runStep(id);
-        if (!ok || mine !== this.epoch) return;
-        await this.wait(this.snapshot.mode === 'OFFLINE_REPLAY' ? 900 : 500);
+        if (mine !== this.epoch || !(await this.executeStep(id, mine))) return;
+        if (id !== 'kill') await this.wait(mine, mode === 'OFFLINE_REPLAY' ? 900 : 500);
       }
     } catch (error) {
       if (error !== CANCELLED) throw error;
@@ -668,31 +723,62 @@ export class NullContactController {
   }
 
   /* ==================== LIVE NYM EXECUTION ==================== */
-  private async runLiveStep(step: StepId): Promise<void> {
-    const mine = this.epoch;
+  private async runProbe(transport: NullContactTransport, mine: number, url: string, kind: BypassKind) {
+    this.assertCurrent(mine);
+    const before = this.snapshot.events.length;
+    const timestampMs = Date.now();
+    try {
+      await transport.probeBypass(url, kind);
+      this.assertCurrent(mine);
+      return true;
+    } catch (error) {
+      this.assertCurrent(mine);
+      // Preserve the actual result if the transport already emitted an event.
+      const recorded = this.snapshot.events.slice(before).find(e => e.method === kind);
+      if (recorded) {
+        this.patchEvent(mine, recorded.id, { probeFailed: true });
+      } else {
+        const target = new URL(url);
+        this.pushEvent(mine, {
+          id: this.nextId(mine), sessionId: transport.status.sessionId, timestampMs,
+          flowStage: 'LEAK_TEST', protocol: 'BYPASS_PROBE', method: kind,
+          probe: mapProbeFromEvent({ method: kind }), probeFailed: true,
+          host: target.host, path: target.pathname, verdict: 'UNVERIFIED',
+          reason: error instanceof Error ? error.message : 'Probe failed',
+          latencyMs: null, bytesOut: 0, bytesIn: 0, exitIpObserved: null,
+          evidenceSource: 'LOCALLY_OBSERVED', statusCode: null,
+        });
+      }
+      return false;
+    }
+  }
 
+  private async runLiveStep(step: StepId, mine: number): Promise<void> {
+    const { transport, erc8004 } = await this.ensureLiveTunnelReady(mine);
+    this.assertCurrent(mine);
     if (step === 'discover') {
-      const { transport, erc8004 } = await this.ensureLiveTunnelReady();
       const discovery = await erc8004.discoverAgent(this.snapshot.agentId);
+      this.assertCurrent(mine);
       const grant = transport.policy.grantInspectionHost(
         new URL(discovery.tokenUri).hostname,
         'User-initiated ERC-8004 agentURI inspection',
       );
-      const card = await erc8004.inspectAgent(discovery, grant);
-      if (mine !== this.epoch) throw CANCELLED;
-      this.update({
+      const tokenUri = this.scopedTarget(discovery.tokenUri, '/agent-card.json');
+      const inspected = await erc8004.inspectAgent({ ...discovery, tokenUri }, grant);
+      const card = { ...inspected, tokenUri: discovery.tokenUri };
+      this.assertCurrent(mine);
+      this.commit(mine, {
         card,
         inspectorTab: 'card',
         outcome: {
           verdict: card.neutralizedAssets.length > 0 ? 'BLOCKED' : 'ROUTED',
-          title: card.neutralizedAssets.length > 0
-            ? `Neutralized Untrusted Assets: ${card.neutralizedAssets.length} tracking pixel(s), 0 bytes sent`
-            : 'Inspected Agent #' + card.agentId + ' via Nym Mixnet',
+          title: card.neutralizedAssets.length ? 'blockedAssets' : 'cardRead',
+          values: { count: card.neutralizedAssets.length, id: card.agentId },
           code: card.neutralizedAssets[0]
             ? `${card.neutralizedAssets[0].field} -> ${card.neutralizedAssets[0].url} (BLOCKED_AUTO_FETCH)`
             : card.tokenUri,
           tab: 'card',
-          link: 'View agent card',
+          link: 'viewCard',
         },
       });
       await this.refreshLiveObservationsViaNym(transport, mine);
@@ -700,33 +786,36 @@ export class NullContactController {
     }
 
     if (step === 'a2a') {
-      const { transport, erc8004 } = await this.ensureLiveTunnelReady();
       const card = this.snapshot.card;
       if (!card || !card.a2aEndpoint) {
         throw new Error('Run Step 1 (Discover & Inspect) first to obtain a sanitized A2A endpoint');
       }
+      const a2aEndpoint = this.scopedTarget(card.a2aEndpoint, '/a2a');
       const reply = await erc8004.interactA2a<{
         ok?: boolean;
         agent?: string;
         observedCallerIp?: string;
         observedAsn?: string | null;
         timestampMs?: number;
-      }>(card, {
+      }>({ ...card, a2aEndpoint }, {
         jsonrpc: '2.0',
         id: 'quote-1',
         method: 'capabilities.quote',
         params: { pair: 'BNB/USDT', amount: '1.0' },
       });
-      if (mine !== this.epoch) throw CANCELLED;
+      this.assertCurrent(mine);
+      if (reply?.ok !== true) throw new Error('Invalid A2A response (expected ok=true)');
       const rawJson = JSON.stringify(reply, null, 2);
-      const a2aEvent = [...this.snapshot.events].reverse().find((e) => e.path.startsWith('/a2a'));
+      const a2aEvent = this.snapshot.events.findLast(e =>
+        e.flowStage === 'INTERACT' && e.method === 'POST' && e.sessionId === transport.status.sessionId,
+      );
       if (a2aEvent) {
-        this.patchEvent(a2aEvent.id, { responseText: rawJson });
+        this.patchEvent(mine, a2aEvent.id, { responseText: rawJson });
       }
-      this.update({
+      this.commit(mine, {
         quote: {
           agent: reply.agent ?? card.name,
-          observedCallerIp: reply.observedCallerIp ?? (this.snapshot.nymEchoIp ?? 'unknown'),
+          observedCallerIp: reply.observedCallerIp ?? 'unknown',
           observedAsn: reply.observedAsn ?? null,
           timestampMs: reply.timestampMs ?? Date.now(),
           rawJson,
@@ -734,26 +823,26 @@ export class NullContactController {
         selectedId: a2aEvent?.id ?? this.snapshot.selectedId,
         outcome: {
           verdict: 'ROUTED',
-          title: 'Live A2A response via Nym: server observed IP ' + (reply.observedCallerIp ?? 'exit'),
-          code: card.a2aEndpoint,
+          title: 'quoteReceived', values: { ip: reply.observedCallerIp ?? '' },
+          code: a2aEndpoint,
           tab: 'request',
           rowId: a2aEvent?.id,
-          link: 'View response',
+          link: 'viewQuote',
         },
       });
       await this.refreshLiveObservationsViaNym(transport, mine);
-      if (a2aEvent) this.update({ selectedId: a2aEvent.id });
+      if (a2aEvent) this.commit(mine, { selectedId: a2aEvent.id });
       return;
     }
 
     if (step === 'sign') {
-      const { transport } = await this.ensureLiveTunnelReady();
       const newUri = this.snapshot.honeypotOrigin + '/agent-card.json?v=' + (++this.nonce + 2);
       const data = encodeFunctionData({
         abi: ERC8004_IDENTITY_REGISTRY_ABI,
         functionName: 'setAgentURI',
         args: [BigInt(this.snapshot.agentId), newUri],
       });
+      const signingStarted = Date.now();
       const raw = await this.burnerAccount.signTransaction({
         type: 'legacy',
         chainId: BSC_TESTNET_CHAIN_ID,
@@ -764,9 +853,10 @@ export class NullContactController {
         gas: 120_000n,
         value: 0n,
       });
+      this.assertCurrent(mine);
       const precomputedHash = keccak256(raw);
       const startSession = transport.status.sessionId;
-      this.update({
+      this.commit(mine, {
         rawTx: raw,
         inspectorTab: 'tx',
         tx: {
@@ -781,134 +871,97 @@ export class NullContactController {
           broadcastLatencyMs: null,
           recoveryNote: 'Signed locally in memory with viem (zero MetaMask RPC leak). Unfunded ephemeral browser burner -- not broadcast.',
         },
-        txLog: { IDLE: Date.now() - 100, SIGNED_LOCAL: Date.now() },
+        txLog: { IDLE: signingStarted, SIGNED_LOCAL: Date.now() },
         outcome: {
           verdict: 'UNVERIFIED',
-          title: 'Signed locally in memory (not broadcast -- unfunded burner). Verifying onchain recovery receipt over Nym...',
+          title: 'checkingReceipt',
           code: precomputedHash,
           tab: 'tx',
-          link: 'View tx state',
+          link: 'viewTx',
         },
       });
 
       if (this.snapshot.simulateTimeout) {
-        this.update({
-          nymEchoIp: null,
-          nymEchoCountry: null,
-        });
-        const rotated = await transport.rotateSession('Verify onchain receipt after session rotation (#7548)');
-        if (mine !== this.epoch) throw CANCELLED;
-        this.update({ tunnel: rotated });
-        await this.runLiveEchoCheck(transport, mine);
+        await this.startTunnel(transport, mine, 'Verify historical CLI receipt after session rotation (#7548)');
+        this.assertCurrent(mine);
       }
 
-      // Live receipt verification over Nym against our real funded Agent #3535 testnet tx
-      const receipt = await transport.guardedJsonRpc<{ blockNumber?: string; status?: string } | null>(
+      const receipt = await transport.guardedJsonRpc<{
+        transactionHash?: string; blockNumber?: string; status?: string;
+      } | null>(
         this.snapshot.rpcUrl,
-        { method: 'eth_getTransactionReceipt', params: [VERIFIED_TESTNET_TX_HASH] },
+        { method: 'eth_getTransactionReceipt', params: [HISTORICAL_URI_UPDATE_TX_HASH] },
         { flowStage: 'MANAGE' },
       );
-      if (mine !== this.epoch) throw CANCELLED;
-      const confirmedBlock = receipt?.blockNumber ? Number(BigInt(receipt.blockNumber)) : null;
-      this.update({
-        tx: {
-          ...this.snapshot.tx,
+      this.assertCurrent(mine);
+      const blockNumber = Number(receipt?.blockNumber);
+      if (receipt?.status !== '0x1' ||
+          receipt.transactionHash?.toLowerCase() !== HISTORICAL_URI_UPDATE_TX_HASH.toLowerCase() ||
+          typeof receipt.blockNumber !== 'string' || !/^0x[0-9a-f]+$/i.test(receipt.blockNumber) ||
+          !Number.isSafeInteger(blockNumber) || blockNumber <= 0) {
+        throw new Error('Historical CLI receipt missing, unsuccessful or mismatched');
+      }
+      this.commit(mine, {
+        verifiedHistoricalTx: {
+          hash: HISTORICAL_URI_UPDATE_TX_HASH,
+          blockNumber,
+          status: receipt.status,
+          verifiedAtMs: Date.now(),
           sessionId: transport.status.sessionId,
-          blockNumber: confirmedBlock,
-          recoveryNote:
-            'Local ephemeral tx signed & precomputed (not broadcast -- 0 tBNB). Verified real CLI testnet setAgentURI tx ' +
-            VERIFIED_TESTNET_TX_HASH.slice(0, 14) + '... on Session #' + transport.status.sessionId +
-            (confirmedBlock ? ' (block ' + confirmedBlock.toLocaleString('en-US') + ', status ' + (receipt?.status ?? 'unknown') + ').' : '.'),
         },
         outcome: {
           verdict: 'ROUTED',
-          title: 'Local sign verified (not broadcast) + live Nym receipt check for Agent #3535 tx',
-          code: VERIFIED_TESTNET_TX_HASH,
+          title: 'checkedReceipt',
+          code: HISTORICAL_URI_UPDATE_TX_HASH,
           tab: 'tx',
-          link: 'View tx state',
+          link: 'viewTx',
         },
       });
       return;
     }
 
     if (step === 'bypass') {
-      const { transport } = await this.ensureLiveTunnelReady();
-      const probes: Array<{
-        url: string;
-        kind: 'DISALLOWED_DESTINATION' | 'OVERSIZED_PAYLOAD' | 'REDIRECT' | 'PRIVACY_DOWNGRADE';
-        probeKey: UiFlowEvent['probe'];
-      }> = [
-        { url: 'https://unlisted-evil.example/leak', kind: 'DISALLOWED_DESTINATION', probeKey: 'disallowed' },
-        { url: this.snapshot.honeypotOrigin + '/a2a', kind: 'OVERSIZED_PAYLOAD', probeKey: 'oversize' },
-        { url: this.snapshot.honeypotOrigin + '/redirect-trap', kind: 'REDIRECT', probeKey: 'redirect' },
-        { url: this.snapshot.honeypotOrigin, kind: 'PRIVACY_DOWNGRADE', probeKey: 'downgrade' },
+      const probes: Array<[BypassKind, string]> = [
+        ['DISALLOWED_DESTINATION', 'https://unlisted-evil.example/leak'],
+        ['OVERSIZED_PAYLOAD', this.snapshot.honeypotOrigin + '/a2a'],
+        ['REDIRECT', this.snapshot.honeypotOrigin + '/redirect-trap'],
+        ['PRIVACY_DOWNGRADE', this.snapshot.honeypotOrigin],
       ];
-      let passed = 0;
       const failedKinds: string[] = [];
-      for (const p of probes) {
-        try {
-          await transport.probeBypass(p.url, p.kind);
-          passed++;
-        } catch (err) {
-          failedKinds.push(p.kind);
-          this.pushEvent({
-            id: this.nextId(),
-            sessionId: transport.status.sessionId,
-            timestampMs: Date.now(),
-            flowStage: 'LEAK_TEST',
-            protocol: 'BYPASS_PROBE',
-            probe: p.probeKey,
-            probeFailed: true,
-            method: p.kind,
-            host: new URL(p.url).host,
-            path: new URL(p.url).pathname,
-            verdict: 'UNVERIFIED',
-            reason: 'Probe failed: ' + (err instanceof Error ? err.message : 'unknown error'),
-            latencyMs: 0,
-            bytesOut: 0,
-            bytesIn: 0,
-            exitIpObserved: null,
-            evidenceSource: 'LOCALLY_OBSERVED',
-            statusCode: null,
-          });
-        }
+      for (const [kind, url] of probes) {
+        if (!await this.runProbe(transport, mine, url, kind)) failedKinds.push(kind);
       }
-      if (mine !== this.epoch) throw CANCELLED;
-      this.update({
+      if (failedKinds.length) throw new Error('Bypass probe failed: ' + failedKinds.join(', '));
+      this.commit(mine, {
         outcome: {
-          verdict: failedKinds.length === 0 ? 'BLOCKED' : 'UNVERIFIED',
-          title: failedKinds.length === 0
-            ? `BLOCKED - 0 BYTES LEAKED. ${passed}/${probes.length} runtime bypass probes intercepted.`
-            : `${passed}/${probes.length} probes blocked; failed: ${failedKinds.join(', ')}`,
+          verdict: 'BLOCKED',
+          title: 'probesBlocked', values: { count: probes.length, total: probes.length },
           code: 'DISALLOWED_DESTINATION | OVERSIZED_PAYLOAD (#7569) | REDIRECT | PRIVACY_DOWNGRADE',
           tab: 'request',
-          link: 'View probes',
+          link: 'viewProbes',
         },
       });
-      if (failedKinds.length > 0) {
-        throw new Error('Bypass probe failed: ' + failedKinds.join(', '));
-      }
       return;
     }
 
     if (step === 'kill') {
-      const { transport } = await this.ensureLiveTunnelReady();
       const oldSession = transport.status.sessionId;
       await transport.killTunnel();
-      if (mine !== this.epoch) throw CANCELLED;
-      this.update({ tunnel: transport.status, nymEchoIp: null, nymEchoCountry: null });
-      await transport.probeBypass(this.snapshot.honeypotOrigin + '/agent-card.json', 'TUNNEL_DOWN');
-      const rotated = await transport.rotateSession('Operator kill-tunnel rotation drill');
-      if (mine !== this.epoch) throw CANCELLED;
-      this.update({ tunnel: rotated });
-      await this.runLiveEchoCheck(transport, mine);
-      this.update({
+      this.assertCurrent(mine);
+      this.commit(mine, { tunnel: transport.status, nymEchoIp: null, nymEchoCountry: null });
+      if (!await this.runProbe(transport, mine, this.snapshot.honeypotOrigin + '/agent-card.json', 'TUNNEL_DOWN')) {
+        throw new Error('Tunnel-down probe failed');
+      }
+      this.assertCurrent(mine);
+      await this.startTunnel(transport, mine, 'Operator kill-tunnel rotation drill');
+      const rotated = transport.status;
+      this.commit(mine, {
         outcome: {
           verdict: 'BLOCKED',
-          title: `0 BYTES LEAKED while tunnel down. Rotated Session #${oldSession} -> #${rotated.sessionId}`,
-          code: 'TUNNEL_DOWN fail-closed verified + fresh exit ' + (this.snapshot.nymEchoIp ?? 'pending echo'),
+          title: 'killResult', values: { from: oldSession, to: rotated.sessionId },
+          code: 'TUNNEL_DOWN / ' + (this.snapshot.nymEchoIp ?? '--'),
           tab: 'request',
-          link: 'View waterfall',
+          link: 'viewWaterfall',
         },
       });
     }
@@ -916,6 +969,7 @@ export class NullContactController {
 
   /* ==================== OFFLINE REPLAY ENGINE (RFC 5737 DOC IPS ONLY) ==================== */
   private seedReplay(withStep1: boolean): void {
+    const mine = this.epoch;
     const now = Date.now();
     const at = (sec: number) => now - sec * 1000;
     const host = new URL(this.snapshot.honeypotOrigin).host;
@@ -943,7 +997,7 @@ export class NullContactController {
 
     const add = (ago: number, ev: Partial<UiFlowEvent>): UiFlowEvent => {
       const full: UiFlowEvent = {
-        id: this.nextId(),
+        id: this.nextId(mine),
         sessionId: ev.sessionId ?? 1,
         timestampMs: at(ago),
         flowStage: ev.flowStage ?? 'INSPECT',
@@ -974,7 +1028,7 @@ export class NullContactController {
         endpoint,
         observedIp: nym ? ex0.ip : REPLAY_DIRECT.ip,
         observedAsn: nym ? ex0.asn : REPLAY_DIRECT.asn,
-        userAgent: nym ? NYM_UA_DEFAULT : this.snapshot.directUserAgent,
+        userAgent: nym ? '' : this.snapshot.directUserAgent,
         trackingPixelHit: endpoint === '/pixel.png',
         note,
         sessionId: nym ? 1 : 0,
@@ -1088,10 +1142,10 @@ export class NullContactController {
       this.snapshot.stepInfo = { discover: { ms: 13100, at: at(23) } };
       this.snapshot.outcome = {
         verdict: 'BLOCKED',
-        title: 'Neutralized Untrusted Assets: 2 tracking pixels, 0 bytes sent',
+        title: 'blockedAssets', values: { count: 2 },
         code: 'image, avatar -> /pixel.png (BLOCKED_AUTO_FETCH)',
         tab: 'card',
-        link: 'View agent card',
+        link: 'viewCard',
       };
       this.snapshot.selectedId = cardEv.id;
     }
@@ -1127,10 +1181,10 @@ export class NullContactController {
     };
   }
 
-  private async replayRouted(partial: Partial<UiFlowEvent>, ms: number, cold = false): Promise<UiFlowEvent> {
+  private async replayRouted(mine: number, partial: Partial<UiFlowEvent>, ms: number, cold = false): Promise<UiFlowEvent> {
     const t = this.snapshot.tunnel;
-    const ev = this.pushEvent({
-      id: this.nextId(),
+    const ev = this.pushEvent(mine, {
+      id: this.nextId(mine),
       sessionId: t.sessionId,
       timestampMs: Date.now(),
       flowStage: partial.flowStage ?? 'INSPECT',
@@ -1150,10 +1204,10 @@ export class NullContactController {
       basis: 'Waiting for response. Verdict stays UNVERIFIED until evidence arrives.',
       ...partial,
     });
-    this.update({ tunnel: { ...this.snapshot.tunnel, activeInFlight: this.snapshot.tunnel.activeInFlight + 1 } });
+    this.commit(mine, { tunnel: { ...this.snapshot.tunnel, activeInFlight: this.snapshot.tunnel.activeInFlight + 1 } });
     const actual = jitter(ms);
-    await this.wait(actual);
-    this.patchEvent(ev.id, {
+    await this.wait(mine, actual);
+    this.patchEvent(mine, ev.id, {
       pending: false,
       verdict: 'ROUTED',
       statusCode: partial.statusCode ?? 200,
@@ -1163,7 +1217,7 @@ export class NullContactController {
       breakdown: breakdown(actual, cold),
       basis: partial.basis ?? 'Returned through session #' + this.snapshot.tunnel.sessionId + ' (exit ' + this.snapshot.tunnel.exitIp + '). Offline replay.',
     });
-    this.update({
+    this.commit(mine, {
       tunnel: {
         ...this.snapshot.tunnel,
         activeInFlight: Math.max(0, this.snapshot.tunnel.activeInFlight - 1),
@@ -1173,19 +1227,19 @@ export class NullContactController {
     return this.snapshot.events.find((x) => x.id === ev.id) ?? ev;
   }
 
-  private async replayRotate(): Promise<void> {
+  private async replayRotate(mine: number): Promise<void> {
     const next = this.snapshot.tunnel.sessionId + 1;
     const ex = replayExit(next);
-    this.update({
+    this.commit(mine, {
       tunnel: { ...this.snapshot.tunnel, phase: 'ROTATING', exitIp: null, exitCountry: null, entryGateway: null },
       nymEchoIp: null,
       nymEchoCountry: null,
     });
     const started = Date.now();
-    await this.wait(600);
+    await this.wait(mine, 600);
     const ms = jitter(580);
-    const gw = this.pushEvent({
-      id: this.nextId(),
+    const gw = this.pushEvent(mine, {
+      id: this.nextId(mine),
       sessionId: next,
       timestampMs: Date.now(),
       flowStage: 'BOOTSTRAP',
@@ -1203,8 +1257,8 @@ export class NullContactController {
       statusCode: null,
       pending: true,
     });
-    await this.wait(ms);
-    this.patchEvent(gw.id, {
+    await this.wait(mine, ms);
+    this.patchEvent(mine, gw.id, {
       pending: false,
       verdict: 'CLEARNET',
       statusCode: 101,
@@ -1213,7 +1267,7 @@ export class NullContactController {
       breakdown: directBreakdown(ms),
       basis: 'Entry gateway sees operator IP and Sphinx packets, never destinations.',
     });
-    this.update({
+    this.commit(mine, {
       tunnel: {
         ...this.snapshot.tunnel,
         sessionId: next,
@@ -1227,7 +1281,7 @@ export class NullContactController {
       nymEchoIp: ex.ip,
       nymEchoCountry: ex.cc,
     });
-    await this.replayRouted({
+    await this.replayRouted(mine, {
       flowStage: 'ECHO',
       method: 'GET',
       host: new URL(this.snapshot.honeypotOrigin).host,
@@ -1240,50 +1294,50 @@ export class NullContactController {
     }, 1100, true);
   }
 
-  private async runReplayStep(step: StepId): Promise<void> {
+  private async runReplayStep(step: StepId, mine: number): Promise<void> {
     const host = new URL(this.snapshot.honeypotOrigin).host;
     const rpcHost = new URL(this.snapshot.rpcUrl).host;
     const rawCard = replayRegistrationJson(this.snapshot.honeypotOrigin, this.snapshot.agentId);
 
     if (step === 'discover') {
-      await this.replayRouted({
+      await this.replayRouted(mine, {
         flowStage: 'DISCOVER', protocol: 'JSON_RPC', method: 'eth_call ownerOf', host: rpcHost, path: '/',
         reason: 'ALLOW rpc.read: pinned ERC-8004 IdentityRegistry', bytesOut: 412, bytesIn: 318,
       }, 1150, false);
-      await this.replayRouted({
+      await this.replayRouted(mine, {
         flowStage: 'DISCOVER', protocol: 'JSON_RPC', method: 'eth_call tokenURI', host: rpcHost, path: '/',
         reason: 'ALLOW rpc.read: pinned ERC-8004 IdentityRegistry', bytesOut: 412, bytesIn: 442,
       }, 900, false);
-      const ev = await this.replayRouted({
+      const ev = await this.replayRouted(mine, {
         flowStage: 'INSPECT', method: 'GET', host, path: '/agent-card.json',
         reason: 'ALLOW untrusted.fetch: HTTPS only, redirects denied, parsed as data',
         bytesOut: 356, bytesIn: utf8Bytes(rawCard), responseText: rawCard,
       }, 1500, true);
       const ex = replayExit(this.snapshot.tunnel.sessionId);
-      const ob = this.pushObservation({
+      const ob = this.pushObservation(mine, {
         id: 'obs-' + String(this.snapshot.observations.length + 1).padStart(4, '0'),
         timestampMs: Date.now(), mode: 'NYM_PROTECTED', endpoint: '/agent-card.json',
-        observedIp: ex.ip, observedAsn: ex.asn, userAgent: NYM_UA_DEFAULT,
+        observedIp: ex.ip, observedAsn: ex.asn, userAgent: '',
         trackingPixelHit: false, note: 'Nym exit logged', sessionId: this.snapshot.tunnel.sessionId, method: 'GET',
       });
-      this.patchEvent(ev.id, { observationId: ob.id });
-      this.pushEvent({
-        id: this.nextId(), sessionId: this.snapshot.tunnel.sessionId, timestampMs: Date.now(),
+      this.patchEvent(mine, ev.id, { observationId: ob.id });
+      this.pushEvent(mine, {
+        id: this.nextId(mine), sessionId: this.snapshot.tunnel.sessionId, timestampMs: Date.now(),
         flowStage: 'INSPECT', protocol: 'HTTPS', method: 'IMG_BLOCKED', probe: 'pixel', host, path: '/pixel.png',
         verdict: 'BLOCKED', evidenceSource: 'POLICY_INTERCEPT', latencyMs: 0, bytesOut: 0, bytesIn: 0,
         exitIpObserved: null, statusCode: null,
         reason: 'BLOCKED_AUTO_FETCH: 2 IP_TRACKING_PIXEL URLs (image, avatar)',
         basis: 'Neutralized before egress. 0 bytes sent.',
       });
-      this.update({
+      this.commit(mine, {
         card: this.buildReplayCard(rawCard),
         inspectorTab: 'card',
         outcome: {
           verdict: 'BLOCKED',
-          title: 'Neutralized Untrusted Assets: 2 tracking pixels, 0 bytes sent',
+          title: 'blockedAssets', values: { count: 2 },
           code: 'image, avatar -> /pixel.png (BLOCKED_AUTO_FETCH)',
           tab: 'card',
-          link: 'View agent card',
+          link: 'viewCard',
         },
       });
       return;
@@ -1293,29 +1347,29 @@ export class NullContactController {
       const ex = replayExit(this.snapshot.tunnel.sessionId);
       const reqBody = JSON.stringify({ jsonrpc: '2.0', id: 'q-1', method: 'capabilities.quote', params: { pair: 'BNB/USDT', amount: '1.0' } }, null, 2);
       const resBody = JSON.stringify({ ok: true, agent: 'NullContact Honeypot Agent #' + this.snapshot.agentId, observedCallerIp: ex.ip, observedAsn: ex.asn, quote: { pair: 'BNB/USDT', price: '842.17' } }, null, 2);
-      const ev = await this.replayRouted({
+      const ev = await this.replayRouted(mine, {
         flowStage: 'INTERACT', method: 'POST', host, path: '/a2a',
         reason: 'ALLOW untrusted.call: endpoint from sanitized agent card, redirects denied',
         bytesOut: utf8Bytes(reqBody) + 210, bytesIn: utf8Bytes(resBody) + 160,
         requestText: 'POST /a2a HTTP/1.1\nHost: ' + host + '\n\n' + reqBody,
         responseText: 'HTTP/1.1 200 OK\nContent-Type: application/json\n\n' + resBody,
       }, 1500, false);
-      const ob = this.pushObservation({
+      const ob = this.pushObservation(mine, {
         id: 'obs-' + String(this.snapshot.observations.length + 1).padStart(4, '0'),
         timestampMs: Date.now(), mode: 'NYM_PROTECTED', endpoint: '/a2a',
-        observedIp: ex.ip, observedAsn: ex.asn, userAgent: NYM_UA_DEFAULT,
+        observedIp: ex.ip, observedAsn: ex.asn, userAgent: '',
         trackingPixelHit: false, note: 'Quote served to Nym exit', sessionId: this.snapshot.tunnel.sessionId, method: 'POST',
       });
-      this.patchEvent(ev.id, { observationId: ob.id });
-      this.update({
+      this.patchEvent(mine, ev.id, { observationId: ob.id });
+      this.commit(mine, {
         quote: { agent: 'NullContact Honeypot Agent #' + this.snapshot.agentId, observedCallerIp: ex.ip, observedAsn: ex.asn, timestampMs: Date.now(), rawJson: resBody },
         outcome: {
           verdict: 'ROUTED',
-          title: 'A2A quote via Nym: server observed exit ' + ex.ip + ' (0 pixel hits)',
+          title: 'quoteReceived', values: { ip: ex.ip },
           code: 'POST https://' + host + '/a2a',
           tab: 'request',
           rowId: ev.id,
-          link: 'View response',
+          link: 'viewQuote',
         },
       });
       return;
@@ -1339,9 +1393,10 @@ export class NullContactController {
         gas: 120_000n,
         value: 0n,
       });
+      this.assertCurrent(mine);
       const hash = keccak256(raw);
       const startSess = this.snapshot.tunnel.sessionId;
-      this.update({
+      this.commit(mine, {
         rawTx: raw,
         inspectorTab: 'tx',
         tx: {
@@ -1352,8 +1407,8 @@ export class NullContactController {
         },
         txLog: { IDLE: Date.now() - 200, SIGNED_LOCAL: Date.now() },
       });
-      await this.wait(650);
-      this.update({
+      await this.wait(mine, 650);
+      this.commit(mine, {
         tx: { ...this.snapshot.tx, txState: 'BROADCASTING' },
         txLog: { ...this.snapshot.txLog, BROADCASTING: Date.now() },
       });
@@ -1361,33 +1416,33 @@ export class NullContactController {
       const block = 151825195 + this.nonce * 12;
       if (simulateTimeout) {
         const deadline = 2400;
-        const sendEv = this.pushEvent({
-          id: this.nextId(), sessionId: startSess, timestampMs: Date.now(),
+        const sendEv = this.pushEvent(mine, {
+          id: this.nextId(mine), sessionId: startSess, timestampMs: Date.now(),
           flowStage: 'MANAGE', protocol: 'JSON_RPC', method: 'eth_sendRawTransaction', host: rpcHost, path: '/',
           verdict: 'UNVERIFIED', reason: 'ALLOW rpc.broadcast: one send per signed hash',
           latencyMs: null, bytesOut: utf8Bytes(raw) + 210, bytesIn: 0, exitIpObserved: null,
           evidenceSource: 'LOCALLY_OBSERVED', statusCode: null, pending: true,
         });
-        await this.wait(deadline);
-        this.patchEvent(sendEv.id, {
+        await this.wait(mine, deadline);
+        this.patchEvent(mine, sendEv.id, {
           pending: false, latencyMs: deadline,
           reason: 'TIMEOUT after ' + deadline + ' ms: no response on session #' + startSess,
           basis: 'Bytes entered the tunnel without confirmed receipt. Transitions to UNKNOWN; no second signature or blind retry.',
         });
-        this.update({
+        this.commit(mine, {
           tunnel: { ...this.snapshot.tunnel, phase: 'DEGRADED' },
           tx: { ...this.snapshot.tx, txState: 'UNKNOWN', recoveryNote: 'Timeout -> UNKNOWN. Rotating tunnel before verifying original precomputed hash.' },
           txLog: { ...this.snapshot.txLog, UNKNOWN: Date.now() },
-          outcome: { verdict: 'UNVERIFIED', title: 'Broadcast timed out: UNKNOWN. No second signature, no blind retry.', code: hash, tab: 'tx', link: 'View tx state' },
+          outcome: { verdict: 'UNVERIFIED', title: 'simTimedOut', code: hash, tab: 'tx', link: 'viewTx' },
         });
-        await this.wait(650);
-        await this.replayRotate();
-        await this.replayRouted({
+        await this.wait(mine, 650);
+        await this.replayRotate(mine);
+        await this.replayRouted(mine, {
           flowStage: 'MANAGE', protocol: 'JSON_RPC', method: 'eth_getTransactionReceipt', host: rpcHost, path: '/',
           reason: 'ALLOW rpc.read: lookup original precomputed hash on rotated session',
           bytesOut: 402, bytesIn: 498,
         }, 1200, true);
-        this.update({
+        this.commit(mine, {
           tx: {
             ...this.snapshot.tx,
             txState: 'CONFIRMED',
@@ -1396,55 +1451,62 @@ export class NullContactController {
             recoveryNote: 'Timeout -> UNKNOWN -> original hash verified on session #' + this.snapshot.tunnel.sessionId + ' (sent on #' + startSess + '). One signature, one broadcast.',
           },
           txLog: { ...this.snapshot.txLog, CONFIRMED: Date.now() },
-          outcome: { verdict: 'ROUTED', title: 'CONFIRMED in block ' + block.toLocaleString('en-US') + ', recovered on session #' + this.snapshot.tunnel.sessionId, code: hash, tab: 'tx', link: 'View tx state' },
+          outcome: { verdict: 'ROUTED', title: 'simRecovered', values: { block, session: this.snapshot.tunnel.sessionId }, code: hash, tab: 'tx', link: 'viewTx' },
         });
       } else {
-        await this.replayRouted({
+        await this.replayRouted(mine, {
           flowStage: 'MANAGE', protocol: 'JSON_RPC', method: 'eth_sendRawTransaction', host: rpcHost, path: '/',
           reason: 'ALLOW rpc.broadcast: one send per signed hash', bytesOut: utf8Bytes(raw) + 210, bytesIn: 168,
         }, 1200, false);
-        await this.replayRouted({
+        await this.replayRouted(mine, {
           flowStage: 'MANAGE', protocol: 'JSON_RPC', method: 'eth_getTransactionReceipt', host: rpcHost, path: '/',
           reason: 'ALLOW rpc.read: verify precomputed hash receipt', bytesOut: 402, bytesIn: 498,
         }, 900, false);
-        this.update({
+        this.commit(mine, {
           tx: { ...this.snapshot.tx, txState: 'CONFIRMED', blockNumber: block, recoveryNote: 'Confirmed on session #' + startSess + '.' },
           txLog: { ...this.snapshot.txLog, CONFIRMED: Date.now() },
-          outcome: { verdict: 'ROUTED', title: 'CONFIRMED in block ' + block.toLocaleString('en-US') + '. Zero MetaMask RPC leak.', code: hash, tab: 'tx', link: 'View tx state' },
+          outcome: { verdict: 'ROUTED', title: 'simConfirmed', values: { block, session: startSess }, code: hash, tab: 'tx', link: 'viewTx' },
         });
       }
       return;
     }
 
     if (step === 'bypass') {
-      const first = this.pushEvent({
-        id: this.nextId(), sessionId: this.snapshot.tunnel.sessionId, timestampMs: Date.now(),
-        flowStage: 'LEAK_TEST', protocol: 'BYPASS_PROBE', probe: 'redirect', method: 'GET (302 denied)', host: 'collector.example', path: '/track',
-        verdict: 'BLOCKED', evidenceSource: 'POLICY_INTERCEPT', latencyMs: 0, bytesOut: 0, bytesIn: 0, exitIpObserved: null, statusCode: null,
+      const first = this.pushEvent(mine, {
+        id: this.nextId(mine), sessionId: this.snapshot.tunnel.sessionId, timestampMs: Date.now(),
+        flowStage: 'LEAK_TEST', protocol: 'BYPASS_PROBE', probe: 'redirect', method: 'GET', host, path: '/redirect-trap',
+        verdict: 'BLOCKED', evidenceSource: 'POLICY_INTERCEPT', latencyMs: 420, bytesOut: 318, bytesIn: 0, exitIpObserved: null, statusCode: 302,
         reason: 'DENY redirect: HTTP 302 Location is never followed', basis: 'redirect: manual + RedirectBlockedError.',
       });
-      await this.wait(350);
-      this.pushEvent({
-        id: this.nextId(), sessionId: this.snapshot.tunnel.sessionId, timestampMs: Date.now(),
-        flowStage: 'LEAK_TEST', protocol: 'BYPASS_PROBE', probe: 'oversize', method: 'POST (12,288 B)', host, path: '/upload',
+      await this.wait(mine, 350);
+      this.pushEvent(mine, {
+        id: this.nextId(mine), sessionId: this.snapshot.tunnel.sessionId, timestampMs: Date.now(),
+        flowStage: 'LEAK_TEST', protocol: 'BYPASS_PROBE', probe: 'oversized', method: 'POST (12,288 B)', host, path: '/upload',
         verdict: 'BLOCKED', evidenceSource: 'POLICY_INTERCEPT', latencyMs: 0, bytesOut: 0, bytesIn: 0, attemptedBytes: 12288, exitIpObserved: null, statusCode: null,
         reason: 'DENY payload.cap: 12,288 B exceeds 8,192 B budget (#7569)', basis: 'Refused before serialization.',
       });
-      await this.wait(350);
-      this.pushEvent({
-        id: this.nextId(), sessionId: this.snapshot.tunnel.sessionId, timestampMs: Date.now(),
+      await this.wait(mine, 350);
+      this.pushEvent(mine, {
+        id: this.nextId(mine), sessionId: this.snapshot.tunnel.sessionId, timestampMs: Date.now(),
         flowStage: 'LEAK_TEST', protocol: 'BYPASS_PROBE', probe: 'disallowed', method: 'DISALLOWED_HOST', host: 'unlisted-evil.example', path: '/leak',
         verdict: 'BLOCKED', evidenceSource: 'POLICY_INTERCEPT', latencyMs: 0, bytesOut: 0, bytesIn: 0, exitIpObserved: null, statusCode: null,
         reason: 'DENY allowlist: unlisted host refused before egress', basis: 'CORS-bypass allowlist guard.',
       });
-      this.update({
+      await this.wait(mine, 350);
+      this.pushEvent(mine, {
+        id: this.nextId(mine), sessionId: this.snapshot.tunnel.sessionId, timestampMs: Date.now(),
+        flowStage: 'LEAK_TEST', protocol: 'BYPASS_PROBE', probe: 'downgrade', method: 'PRIVACY_DOWNGRADE', host, path: '/',
+        verdict: 'BLOCKED', evidenceSource: 'POLICY_INTERCEPT', latencyMs: 0, bytesOut: 0, bytesIn: 0,
+        exitIpObserved: null, statusCode: null, reason: 'Privacy downgrade denied before dispatch.',
+      });
+      this.commit(mine, {
         outcome: {
           verdict: 'BLOCKED',
-          title: 'BLOCKED - 0 BYTES LEAKED. Runtime probes blocked (raw fetch/WS lint-enforced).',
-          code: '302 redirect | 12,288 B upload (#7569) | unlisted host',
+          title: 'probesBlocked', values: { count: 4, total: 4 },
+          code: 'REDIRECT | OVERSIZED_PAYLOAD | DISALLOWED_DESTINATION | PRIVACY_DOWNGRADE',
           tab: 'request',
           rowId: first.id,
-          link: 'View first probe',
+          link: 'viewFirst',
         },
       });
       return;
@@ -1452,40 +1514,40 @@ export class NullContactController {
 
     if (step === 'kill') {
       const old = this.snapshot.tunnel.sessionId;
-      const stale = this.pushEvent({
-        id: this.nextId(), sessionId: old, timestampMs: Date.now(),
+      const stale = this.pushEvent(mine, {
+        id: this.nextId(mine), sessionId: old, timestampMs: Date.now(),
         flowStage: 'LEAK_TEST', protocol: 'HTTPS', method: 'GET', host, path: '/agent-card.json',
         verdict: 'UNVERIFIED', reason: 'In flight when tunnel was killed', latencyMs: null, bytesOut: 356, bytesIn: 0,
         exitIpObserved: null, evidenceSource: 'LOCALLY_OBSERVED', statusCode: null, pending: true,
       });
-      await this.wait(450);
-      this.update({
+      await this.wait(mine, 450);
+      this.commit(mine, {
         tunnel: { ...this.snapshot.tunnel, phase: 'FAILED', exitIp: null, exitCountry: null, entryGateway: null, lastKeepaliveAt: null },
         nymEchoIp: null,
         nymEchoCountry: null,
       });
-      await this.wait(500);
-      const down = this.pushEvent({
-        id: this.nextId(), sessionId: old, timestampMs: Date.now(),
-        flowStage: 'LEAK_TEST', protocol: 'BYPASS_PROBE', probe: 'tunnel-down', method: 'GET', host, path: '/agent-card.json',
+      await this.wait(mine, 500);
+      const down = this.pushEvent(mine, {
+        id: this.nextId(mine), sessionId: old, timestampMs: Date.now(),
+        flowStage: 'LEAK_TEST', protocol: 'BYPASS_PROBE', probe: 'tunnelDown', method: 'GET', host, path: '/agent-card.json',
         verdict: 'BLOCKED', evidenceSource: 'POLICY_INTERCEPT', latencyMs: 0, bytesOut: 0, bytesIn: 0, exitIpObserved: null, statusCode: null,
         reason: 'DENY tunnel.down: phase is FAILED, zero clearnet fallback', basis: 'Fail-closed enforcement while tunnel is down.',
       });
-      await this.wait(600);
-      this.patchEvent(stale.id, {
+      await this.wait(mine, 600);
+      this.patchEvent(mine, stale.id, {
         pending: false, latencyMs: Date.now() - stale.timestampMs,
         reason: 'DROPPED: stale response from dead session #' + old + ' (#7548)',
         basis: 'Monotonic sessionId discarded late response from prior session.',
       });
-      await this.replayRotate();
-      this.update({
+      await this.replayRotate(mine);
+      this.commit(mine, {
         outcome: {
           verdict: 'BLOCKED',
-          title: '0 BYTES LEAKED. Session #' + old + ' -> #' + this.snapshot.tunnel.sessionId + ', new exit ' + this.snapshot.tunnel.exitIp + ' ' + this.snapshot.tunnel.exitCountry + '.',
-          code: '1 request refused while down | 1 stale response dropped (#7548)',
+          title: 'killResult', values: { from: old, to: this.snapshot.tunnel.sessionId },
+          code: 'TUNNEL_DOWN / ' + this.snapshot.tunnel.exitIp,
           tab: 'request',
           rowId: down.id,
-          link: 'View refused request',
+          link: 'viewRefused',
         },
       });
     }

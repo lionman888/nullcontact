@@ -1,9 +1,10 @@
 import {
   BSC_TESTNET_CHAIN_ID,
   DEFAULT_BSC_TESTNET_ERC8004_REGISTRY,
-  redactIp,
 } from '@nullcontact/shared';
-import type { ConsoleSnapshot } from '../types.js';
+import { operatorRedactor } from './redact.js';
+import { EN_MESSAGES, type Messages } from '../i18n/messages.js';
+import type { ConsoleSnapshot, UiFlowEvent } from '../types.js';
 
 export const SDK_VERSIONS: Record<string, string> = {
   '@nymproject/mix-fetch': '3.1.2',
@@ -13,7 +14,7 @@ export const SDK_VERSIONS: Record<string, string> = {
 };
 
 export interface BenchmarkRow {
-  flowName: string;
+  flowName: 'Discover' | 'Inspect' | 'Interact' | 'Manage';
   temperature: 'Cold' | 'Warm';
   samples: number;
   directP50Ms: number;
@@ -38,129 +39,156 @@ export const SIMULATED_REPLAY_BENCHMARKS: BenchmarkRow[] = [
   { flowName: 'Manage', temperature: 'Warm', samples: 20, directP50Ms: 1620, directP95Ms: 2390, nymP50Ms: 3240, nymP95Ms: 5620, overheadP50: 2.0, nymFailures: 1, failureRatePct: 5 },
 ];
 
-export const CLEARNET_EXCEPTIONS = [
-  {
-    destination: 'https://nullcontact.lionmanlabs.top',
-    purpose: 'Initial app origin load (self-hosted fonts & static assets)',
-    justification: 'The page must load before any Nym tunnel exists. Fonts are self-hosted (zero Google Fonts requests). Self-host or run locally to remove origin visibility.',
-  },
-  {
-    destination: 'wss:// Nym entry gateway (one per session)',
-    purpose: 'Carries Sphinx packets into the Nym mixnet',
-    justification: 'A mixnet client must connect to its first hop. The entry gateway sees the operator IP and packet timing, not destinations or payloads.',
-  },
-  {
-    destination: 'https://validator.nymtech.net/api/ (+ SDK directory fronts)',
-    purpose: 'Nym directory bootstrap',
-    justification: 'Topology is needed to build routes. mix-tunnel 0.3.7 also uses fallback fronts (nym-frontdoor.vercel.app, nym-frontdoor.global.ssl.fastly.net) reflected in server CSP.',
-  },
-];
+export const VERIFIER_COMMAND = 'npm run report -- --honeypot-url https://honeypot.lionmanlabs.top --registry 0x8004A818BFB912233c491871b3d84c89A494BD9e --agent-id 3535 --samples 20';
 
-export const ROUTED_FLOW_INVENTORY = (rpcHost: string, honeypotHost: string) => [
-  { stage: 'DISCOVER', destination: rpcHost, purpose: 'eth_call ownerOf, tokenURI', justification: 'Registry reads reveal which agent the operator is inspecting.' },
-  { stage: 'INSPECT', destination: honeypotHost + ' (any agentURI host)', purpose: 'GET registration JSON & /observer/events', justification: 'Untrusted agent hosts are attacker-controlled; observer reads also traverse Nym to prevent timing correlation.' },
-  { stage: 'INTERACT', destination: honeypotHost + ' (any A2A host)', purpose: 'POST /a2a', justification: 'A2A service endpoints see the caller IP on every invocation.' },
-  { stage: 'MANAGE', destination: rpcHost, purpose: 'eth_sendRawTransaction, eth_getTransactionReceipt', justification: 'Broadcasts link signer address to caller IP; local signing avoids MetaMask RPC leaks.' },
-  { stage: 'ECHO', destination: honeypotHost + '/echo, api.ipify.org', purpose: 'GET observed exit IP', justification: 'Confirms the active exit IP per session.' },
-  { stage: 'DNS', destination: '1.1.1.1, 8.8.8.8 (DoH inside mixnet)', purpose: 'mix-dns resolution', justification: 'Resolves hostnames inside the Nym tunnel so the local resolver sees none.' },
-];
+// The production Nginx connect-src list describes permissions, never observations.
+function clearnetExceptions(t: Messages) {
+  return [
+    { destination: "'self' (https://nullcontact.lionmanlabs.top)", purpose: t.repApp, justification: t.repAppWhy },
+    { destination: 'wss:', purpose: t.repGateway, justification: t.repGatewayWhy },
+    {
+      destination: [
+        'https://validator.nymtech.net', 'https://rpc.nymtech.net', 'https://cdn1.media-platform.net',
+        'https://nym-frontdoor.global.ssl.fastly.net', 'https://nym-frontdoor.vercel.app',
+        'https://nymvpn.com', 'https://edge1.streaming-gateway.com', 'https://nymvpn-frontdoor.global.ssl.fastly.net',
+      ].join(' '),
+      purpose: t.repDirectory,
+      justification: t.repDirectoryWhy,
+    },
+    { destination: 'https://honeypot.lionmanlabs.top', purpose: t.repBaseline, justification: t.repBaselineWhy },
+  ];
+}
+
+function unexecutedCapabilities(snap: ConsoleSnapshot, t: Messages) {
+  const rpc = new URL(snap.rpcUrl).host;
+  const host = new URL(snap.honeypotOrigin).host;
+  // Group RPC calls by method. A receipt lookup is never evidence of a broadcast.
+  const capabilities = [
+    { destination: rpc, method: 'eth_call', purpose: t.repRegistryRead },
+    { destination: rpc, method: 'eth_chainId', purpose: t.repKeepalive },
+    { destination: rpc, method: 'eth_getTransactionReceipt', purpose: t.repReceipt },
+    { destination: rpc, method: 'eth_sendRawTransaction', purpose: t.repSend },
+    { destination: host, method: 'GET', path: '/agent-card.json', purpose: t.repCardRead },
+    { destination: host, method: 'GET', path: '/observer/events', purpose: t.repLogRead },
+    { destination: host, method: 'POST', path: '/a2a', purpose: t.repA2a },
+    { destination: host, method: 'GET', path: '/echo', purpose: t.repEcho },
+    { destination: 'api.ipify.org', method: 'GET', path: '/', purpose: t.repEcho },
+    { destination: '1.1.1.1, 8.8.8.8 (DoH)', method: 'RESOLVE', purpose: t.repDns },
+  ];
+  return capabilities.filter(c => !snap.events.some(e =>
+    e.verdict !== 'CLEARNET' && e.protocol !== 'BYPASS_PROBE' &&
+    (c.method === 'RESOLVE' ? e.protocol === 'DNS' :
+      e.host === c.destination && e.method.split(' ')[0] === c.method &&
+      (!c.path || e.path.split('?')[0] === c.path)),
+  ));
+}
 
 export type ProbeResultStatus = 'BLOCKED' | 'LINT_ENFORCED' | 'NOT_RUN' | 'FAILED';
 
-export const BYPASS_MATRIX_SPEC = [
-  { id: 'raw-fetch', name: 'Raw fetch() from app code', rule: 'eslint.egress', control: 'ESLint/CI bans raw fetch outside reviewed baseline/backend files.', lintStatic: true },
-  { id: 'raw-ws', name: 'Raw WebSocket from app code', rule: 'eslint.egress', control: 'ESLint/CI bans raw WebSocket; only MixWebSocket is exported.', lintStatic: true },
-  { id: 'pixel', name: 'Avatar /pixel.png auto-fetch', rule: 'untrusted.asset', control: 'AgentMetadataSanitizer renders URLs as text only; Nginx CSP img-src blocks external images.', lintStatic: false },
-  { id: 'redirect', name: 'HTTP 302 redirect escape', rule: 'redirect', control: 'redirect: "manual" + RedirectBlockedError on 3xx responses.', lintStatic: false },
-  { id: 'oversize', name: 'Upload over 8KB (#7569)', rule: 'payload.cap', control: 'EgressPolicy rejects requests >= 8,192 B before serialization.', lintStatic: false },
-  { id: 'tunnel-down', name: 'Request while tunnel is down', rule: 'tunnel.down', control: 'Fail closed with TunnelNotReadyError; zero clearnet fallback.', lintStatic: false },
-] as const;
+function bypassMatrix(snap: ConsoleSnapshot, t: Messages) {
+  const probes = [
+    { id: 'raw-fetch', name: t.repFetchProbe, rule: 'eslint.egress', control: t.repFetchControl, lintStatic: true },
+    { id: 'raw-ws', name: t.repWsProbe, rule: 'eslint.egress', control: t.repWsControl, lintStatic: true },
+    { id: 'disallowed', name: t.repHostProbe, rule: 'allowlist', control: t.repHostControl, lintStatic: false },
+    { id: 'oversized', name: t.repSizeProbe, rule: 'payload.cap', control: t.repSizeControl, lintStatic: false },
+    { id: 'redirect', name: t.repRedirectProbe, rule: 'redirect', control: t.repRedirectControl, lintStatic: false },
+    { id: 'downgrade', name: t.repDowngradeProbe, rule: 'privacy.downgrade', control: t.repDowngradeControl, lintStatic: false },
+    { id: 'tunnelDown', name: t.repDownProbe, rule: 'tunnel.down', control: t.repDownControl, lintStatic: false },
+    { id: 'pixel', name: t.repPixelProbe, rule: 'untrusted.asset', control: t.repPixelControl, lintStatic: false },
+  ] as const satisfies ReadonlyArray<{
+    id: NonNullable<UiFlowEvent['probe']>;
+    name: string;
+    rule: string;
+    control: string;
+    lintStatic: boolean;
+  }>;
 
-export const THREAT_DISCLOSURES: Array<[string, string]> = [
-  ['Local logs are not third-party route proof', 'Locally Observed rows record client behavior. Independent proof requires the hostile server log, echo comparison, and external packet capture (packages/verifier SocketAudit).'],
-  ['CSP cannot close every wss: leak', 'Dynamic Nym entry gateways require allowing wss: in connect-src unless pinned to a specific gateway host. Treat the TypeScript guard + external audit as primary controls.'],
-  ['Keepalive is liveness only (#7558)', 'The 30s keepalive prevents silent 60s idle drops in nymtech/nym #7558. It adds observable traffic and provides zero anonymity benefit.'],
-  ['Shared exits still cluster agents', 'Requests inside one browser tab or Node process share one tunnel and exit IP. Separate processes/sessions are required to unlink multiple agents.'],
-  ['Outbound traffic only', 'NullContact protects the caller making first contact. An agent hosting a public endpoint still exposes that server IP.'],
-  ['Wallet addresses stay public', 'Onchain transactions remain linkable to the signer address on BSC. Onchain address privacy is strictly out of scope.'],
-  ['mix-fetch transport fingerprint', 'mix-fetch uses rustls and a fixed default User-Agent rather than mimicking Chrome TLS fingerprints. A server may recognize the tool without seeing the operator IP.'],
-  ['Browser extensions are outside the boundary', 'Injected wallets (MetaMask, etc.) bypass page CSP and leak via their own clearnet RPC. NullContact signs in memory with viem and never calls window.ethereum.'],
-  ['Versioned upstream workarounds', '#7548 (Worker/session rotation), #7558 (30s keepalive), #7569 (<8KB cap), and #7570 (1.1.1.1/8.8.8.8 DoH + forceTls) are pinned to SDK versions with regression tests.'],
-];
-
-export function formatMaybeRedactedIp(ip: string | null, redact: boolean): string {
-  if (!ip) return 'not observed yet';
-  return redact ? redactIp(ip) : ip;
-}
-
-export function buildReportPayload(snap: ConsoleSnapshot, generatedAtIso: string) {
-  const isLive = snap.mode === 'LIVE_NYM';
-  const rpcHost = new URL(snap.rpcUrl).host;
-  const honeypotHost = new URL(snap.honeypotOrigin).host;
-  const directIp = formatMaybeRedactedIp(snap.directEchoIp, snap.redact);
-  const nymIp = formatMaybeRedactedIp(snap.tunnel.exitIp ?? snap.nymEchoIp, false);
-  const count = (v: string) => snap.events.filter((e) => e.verdict === v && !e.pending).length;
-
-  const bypassProbes = BYPASS_MATRIX_SPEC.map((spec) => {
-    const matching = snap.events.filter((e) => e.probe === spec.id);
-    const failed = matching.some((e) => e.probeFailed || (e.verdict !== 'BLOCKED' && e.verdict !== 'UNVERIFIED'));
-    const blockedCount = matching.filter((e) => e.verdict === 'BLOCKED' && !e.probeFailed).length;
-    const bytesLeaked = matching.reduce((acc, e) => acc + (e.probeFailed ? e.bytesOut : 0), 0);
-
-    let result: ProbeResultStatus;
-    if (failed) {
-      result = 'FAILED';
-    } else if (blockedCount > 0) {
-      result = 'BLOCKED';
-    } else if (spec.lintStatic) {
-      result = 'LINT_ENFORCED';
-    } else {
-      result = 'NOT_RUN';
-    }
-
+  return probes.map(spec => {
+    const attempts = snap.events.filter(e => e.probe === spec.id && !e.pending);
+    const pixelHit = spec.id === 'pixel' && snap.observations.some(o =>
+      o.mode === 'NYM_PROTECTED' && (o.trackingPixelHit || o.endpoint === '/pixel.png'),
+    );
+    const failed = pixelHit || attempts.some(e => e.probeFailed || e.verdict !== 'BLOCKED');
+    const result: ProbeResultStatus = failed ? 'FAILED'
+      : attempts.length ? 'BLOCKED' : spec.lintStatic ? 'LINT_ENFORCED' : 'NOT_RUN';
     return {
       ...spec,
       result,
-      bytesLeaked,
-      seenInThisSession: blockedCount,
+      bytesOut: attempts.length ? attempts.reduce((sum, e) => sum + e.bytesOut, 0) : null,
+      seenInThisSession: attempts.length,
     };
   });
+}
 
-  const runtimePassed = bypassProbes.filter((p) => p.result === 'BLOCKED').length;
-  const lintPassed = bypassProbes.filter((p) => p.result === 'LINT_ENFORCED').length;
+export function threatDisclosures(t: Messages) {
+  return [
+    [t.repLogs, t.repLogsDetail],
+    [t.repCspRisk, t.repCspDetail],
+    [t.repIdle, t.repIdleDetail],
+    [t.repShared, t.repSharedDetail],
+    [t.repOutbound, t.repOutboundDetail],
+    [t.repWallet, t.repWalletDetail],
+    [t.repFingerprint, t.repFingerprintDetail],
+    [t.repExtensions, t.repExtensionsDetail],
+    [t.repSdk, t.repSdkDetail],
+  ] as const;
+}
+
+export function buildReportPayload(snap: ConsoleSnapshot, generatedAtIso: string, t: Messages = EN_MESSAGES) {
+  const isLive = snap.mode === 'LIVE_NYM';
+  const mask = operatorRedactor(snap);
+  const directIp = snap.directEchoIp;
+  const nymIp = snap.tunnel.phase === 'READY' ? snap.tunnel.exitIp ?? snap.nymEchoIp : null;
+  const observedFlows = snap.events.map(e => ({
+    id: e.id,
+    sessionId: e.sessionId,
+    stage: e.flowStage,
+    destination: mask(e.host + e.path),
+    method: e.method,
+    verdict: e.pending ? 'UNVERIFIED' as const : e.verdict,
+    pending: Boolean(e.pending),
+  }));
+  const routedFlows = observedFlows.filter(e => e.verdict === 'ROUTED');
+  const exceptions = clearnetExceptions(t);
+  const bypassProbes = bypassMatrix(snap, t);
 
   return {
     mode: snap.mode,
     simulated: !isLive,
-    notice: isLive
-      ? 'Console events reflect real browser-side observations only. Paired n=20 benchmarks are not measured in the browser -- run packages/verifier (`npm run report`) for CLI SocketAudit proof.'
-      : 'Simulated data (RFC 5737 doc IPs). Network events, server logs, and benchmarks below were generated offline for UI inspection and are NOT live measurements.',
+    notice: isLive ? t.repLiveNotice : t.repReplayNotice,
+    verifierCommand: VERIFIER_COMMAND,
     generatedAtIso,
     chainId: BSC_TESTNET_CHAIN_ID,
     registryAddress: DEFAULT_BSC_TESTNET_ERC8004_REGISTRY,
     agentId: snap.agentId,
     sdkVersions: SDK_VERSIONS,
-    totalRequests: snap.events.length,
-    routedCount: count('ROUTED'),
-    blockedBypassCount: count('BLOCKED'),
-    clearnetCount: count('CLEARNET'),
-    unverifiedCount: snap.events.filter((e) => e.verdict === 'UNVERIFIED').length,
-    clearnetExceptionCount: CLEARNET_EXCEPTIONS.length,
-    clearnetExceptions: CLEARNET_EXCEPTIONS,
-    routedFlows: ROUTED_FLOW_INVENTORY(rpcHost, honeypotHost),
-    directEchoIp: directIp,
-    nymEchoIp: nymIp,
-    bypassProbesPassed: runtimePassed,
-    bypassProbesLintEnforced: lintPassed,
+    totalRequests: observedFlows.length,
+    routedCount: routedFlows.length,
+    blockedBypassCount: observedFlows.filter(e => e.verdict === 'BLOCKED').length,
+    clearnetCount: observedFlows.filter(e => e.verdict === 'CLEARNET').length,
+    unverifiedCount: observedFlows.filter(e => e.verdict === 'UNVERIFIED').length,
+    clearnetExceptionCount: exceptions.length,
+    clearnetExceptions: exceptions,
+    observedFlows,
+    routedFlows,
+    configuredCapabilities: unexecutedCapabilities(snap, t),
+    directEchoIp: directIp ? mask(directIp) : t.repNone,
+    nymEchoIp: nymIp ? mask(nymIp) : t.repNone,
+    verifiedHistoricalTx: isLive ? snap.verifiedHistoricalTx : null,
+    bypassProbesPassed: bypassProbes.filter(p => p.result === 'BLOCKED').length,
+    bypassProbesLintEnforced: bypassProbes.filter(p => p.result === 'LINT_ENFORCED').length,
     bypassProbesTotal: bypassProbes.length,
+    runtimeProbesTotal: bypassProbes.filter(p => !p.lintStatic).length,
     bypassProbes,
     benchmarks: isLive ? [] : SIMULATED_REPLAY_BENCHMARKS,
-    threatModelDisclosures: THREAT_DISCLOSURES.map(([t, d]) => t + '. ' + d),
+    threatModelDisclosures: threatDisclosures(t).map(([title, detail]) => title + '. ' + detail),
   };
 }
 
 export function exportMarkdownReport(snap: ConsoleSnapshot, generatedAtIso: string): string {
   const r = buildReportPayload(snap, generatedAtIso);
+  const receipt = r.verifiedHistoricalTx;
+  const t = EN_MESSAGES;
   const tbl = (head: string[], rows: Array<Array<string | number>>) => [
     '| ' + head.join(' | ') + ' |',
     '|' + head.map(() => ' --- ').join('|') + '|',
@@ -179,35 +207,53 @@ export function exportMarkdownReport(snap: ConsoleSnapshot, generatedAtIso: stri
     '',
     '## Summary',
     tbl(['Metric', 'Value'], [
-      ['Total requests (console session)', r.totalRequests],
+      ['Console events', r.totalRequests],
       ['Mixnet routed', r.routedCount],
       ['Blocked', r.blockedBypassCount],
       ['Clearnet (incl. bootstrap/baseline)', r.clearnetCount],
       ['Unverified', r.unverifiedCount],
-      ['Runtime bypass probes blocked', r.bypassProbesPassed + '/' + r.bypassProbesTotal],
+      ['Runtime bypass probes blocked', r.bypassProbesPassed + '/' + r.runtimeProbesTotal],
       ['Lint-enforced static guards', r.bypassProbesLintEnforced],
       ['Documented clearnet exceptions', r.clearnetExceptionCount],
     ]),
     '',
-    '## Proof (a): Full Outbound Flow Inventory',
-    tbl(
-      ['Verdict', 'Destination', 'Purpose', 'Justification'],
-      [
-        ...r.clearnetExceptions.map((e) => ['CLEARNET', e.destination, e.purpose, e.justification]),
-        ...r.routedFlows.map((f) => ['ROUTED', f.destination, f.purpose, f.justification]),
-      ],
-    ),
+    '## Proof (a): ' + t.repInventory,
+    '### ' + t.repObserved,
+    r.observedFlows.length ? tbl(
+      ['Verdict', 'Destination', 'Method', 'Stage', 'Session'],
+      r.observedFlows.map(f => [f.verdict, f.destination, f.method, f.stage, f.sessionId]),
+    ) : t.repNone,
+    '',
+    '### ' + t.repConfigured,
+    r.configuredCapabilities.length ? tbl(
+      ['Request', 'Destination', 'Purpose'],
+      r.configuredCapabilities.map(c => [c.method, c.destination + (c.path ?? ''), c.purpose]),
+    ) : '--',
+    '',
+    '### ' + t.repKpiClearnet,
+    t.repCsp,
+    tbl(['Destination', 'Purpose', t.repWhy], r.clearnetExceptions.map(e => [e.destination, e.purpose, e.justification])),
+    ...(snap.tx.precomputedHash || receipt ? [
+      '',
+      '### ' + t.repTransactions,
+      tbl(['Evidence', 'Hash', 'Status', 'Block', 'Session'], [
+        ...(snap.tx.precomputedHash ? [[
+          r.simulated ? t.repTxReplay : t.repTxLocal, snap.tx.precomputedHash, snap.tx.txState, snap.tx.blockNumber ?? '--', snap.tx.sessionId,
+        ]] : []),
+        ...(receipt ? [[t.repTxHistorical, receipt.hash, receipt.status, receipt.blockNumber, receipt.sessionId]] : []),
+      ]),
+    ] : []),
     '',
     '## Proof (b): Source IP Comparison',
     tbl(['Mode', 'Observed IP'], [
-      ['Direct baseline (CLEARNET)', r.directEchoIp],
-      ['NullContact via Nym (ROUTED)', r.nymEchoIp],
+      [t.directBaseline, r.directEchoIp],
+      [t.repIpNym, r.nymEchoIp],
     ]),
     '',
     '## Proof (c): Bypass & Leak Prevention Matrix',
     tbl(
-      ['Probe', 'Status', 'Bytes Leaked', 'Rule', 'Seen in Session'],
-      r.bypassProbes.map((p) => [p.name, p.result, p.bytesLeaked, p.rule, p.seenInThisSession]),
+      ['Probe', 'Status', 'Bytes Out', 'Rule', 'Seen in Session'],
+      r.bypassProbes.map((p) => [p.name, p.result, p.bytesOut ?? '--', p.rule, p.seenInThisSession]),
     ),
     '',
     '## Proof (d): Paired Latency Benchmarks',
@@ -216,7 +262,9 @@ export function exportMarkdownReport(snap: ConsoleSnapshot, generatedAtIso: stri
           ['Workflow', 'Temp', 'Direct p50 (ms)', 'Direct p95 (ms)', 'Nym p50 (ms)', 'Nym p95 (ms)', 'Ratio', 'Nym Failures'],
           r.benchmarks.map((b) => [b.flowName, b.temperature, b.directP50Ms, b.directP95Ms, b.nymP50Ms, b.nymP95Ms, b.overheadP50.toFixed(1) + 'x', b.nymFailures + '/20']),
         )
-      : 'Not measured in browser session. Run `npm run report` in `packages/verifier` for paired n=20 cold/warm CLI measurements + SocketAudit.',
+      : t.repBenchLive,
+    '',
+    '`' + r.verifierCommand + '`',
     '',
     '## Threat Model & Browser Boundary Disclosures',
     ...r.threatModelDisclosures.map((d) => '- ' + d),
@@ -226,6 +274,7 @@ export function exportMarkdownReport(snap: ConsoleSnapshot, generatedAtIso: stri
 
 export function exportJsonProof(snap: ConsoleSnapshot, generatedAtIso: string): string {
   const report = buildReportPayload(snap, generatedAtIso);
+  const mask = operatorRedactor(snap);
   const events = snap.events.map((e) => ({
     id: e.id,
     sessionId: e.sessionId,
@@ -235,25 +284,25 @@ export function exportJsonProof(snap: ConsoleSnapshot, generatedAtIso: string): 
     method: e.method,
     host: e.host,
     path: e.path,
-    verdict: e.verdict,
+    verdict: e.pending ? 'UNVERIFIED' : e.verdict,
+    pending: e.pending,
+    probe: e.probe,
+    probeFailed: e.probeFailed,
     reason: e.reason,
     latencyMs: e.latencyMs,
     bytesOut: e.bytesOut,
     bytesIn: e.bytesIn,
-    exitIpObserved: snap.redact && e.verdict === 'CLEARNET' && e.exitIpObserved ? redactIp(e.exitIpObserved) : e.exitIpObserved,
+    exitIpObserved: e.exitIpObserved,
     evidenceSource: e.evidenceSource,
     statusCode: e.statusCode,
-  }));
-  const observations = snap.observations.map((o) => ({
-    ...o,
-    observedIp: snap.redact && o.mode === 'DIRECT_BASELINE' ? redactIp(o.observedIp) : o.observedIp,
   }));
   return JSON.stringify({
     report,
     tunnel: snap.tunnel,
     events,
-    hostileServerObservations: observations,
+    hostileServerObservations: snap.observations,
     sanitizedAgentCard: snap.card,
     managedTx: snap.tx,
-  }, null, 2) + '\n';
+    verifiedHistoricalTx: report.verifiedHistoricalTx,
+  }, (_key, value: unknown) => typeof value === 'string' ? mask(value) : value, 2) + '\n';
 }

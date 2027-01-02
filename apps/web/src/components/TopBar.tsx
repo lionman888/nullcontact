@@ -1,3 +1,4 @@
+import { operatorRedactor } from '../engine/redact.js';
 import type { TunnelPhase } from '@nullcontact/shared';
 import type { Lang, Messages } from '../i18n/messages.js';
 import type { AppMode, ConsoleSnapshot, ViewTab } from '../types.js';
@@ -33,6 +34,7 @@ export function TopBar({
   onToggleGuide,
 }: TopBarProps) {
   const { tunnel, view, mode, busy } = snap;
+  const mask = operatorRedactor(snap);
   const isIdle = tunnel.phase === 'IDLE' && tunnel.sessionId === 0;
 
   return (
@@ -50,7 +52,7 @@ export function TopBar({
         <span className="brand-chain">BSC 97 / ERC-8004</span>
       </div>
 
-      <div className="views" role="tablist" aria-label="View">
+      <div className="views" role="tablist" aria-label={t.viewLabel}>
         <button
           id="tab-console"
           type="button"
@@ -71,22 +73,22 @@ export function TopBar({
         </button>
       </div>
 
-      <div className="mode-switch" role="group" aria-label="Transport mode">
+      <div className="mode-switch" role="group" aria-label={t.modeLabel}>
         <button
           type="button"
           aria-pressed={mode === 'LIVE_NYM'}
-          disabled={Boolean(busy)}
+          disabled={Boolean(busy) && busy !== 'reset'}
           onClick={() => onMode('LIVE_NYM')}
-          title="Real browser Nym WASM mix-tunnel + BSC Testnet ERC-8004"
+          title={t.modeLiveTitle}
         >
           {t.modeLive}
         </button>
         <button
           type="button"
           aria-pressed={mode === 'OFFLINE_REPLAY'}
-          disabled={Boolean(busy)}
+          disabled={Boolean(busy) && busy !== 'reset'}
           onClick={() => onMode('OFFLINE_REPLAY')}
-          title="Offline RFC-5737 replay mode (clearly labeled simulated)"
+          title={t.modeReplayTitle}
         >
           {t.modeReplay}
         </button>
@@ -103,14 +105,14 @@ export function TopBar({
         <kbd>G</kbd>
       </button>
 
-      <div className="mode-switch lang-switch" role="group" aria-label="Language">
+      <div className="mode-switch lang-switch" role="group" aria-label={t.languageLabel}>
         <button
           type="button"
           id="btn-lang-en"
           aria-pressed={lang === 'en'}
           onClick={() => onLang('en')}
         >
-          EN
+          {t.languageEn}
         </button>
         <button
           type="button"
@@ -118,50 +120,50 @@ export function TopBar({
           aria-pressed={lang === 'zh'}
           onClick={() => onLang('zh')}
         >
-          {'\u4E2D\u6587'}
+          {t.languageZh}
         </button>
       </div>
 
       {isIdle ? (
         <div className="tunnel">
           <div className="tunnel-idle">
-            <span className="badge phase UNVERIFIED" id="phase">IDLE</span>
+            <span className="badge phase UNVERIFIED" id="phase">{t.phaseIDLE}</span>
             <span>{t.tunnelIdle}</span>
           </div>
         </div>
       ) : (
-        <dl className="tunnel" aria-label="Nym tunnel status">
+        <dl className="tunnel" aria-label={t.tunnelLabel}>
           <div>
-            <dt className="visually-hidden">Phase</dt>
+            <dt className="visually-hidden">{t.phaseLabel}</dt>
             <dd style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span className={'badge phase ' + PHASE_LOOK[tunnel.phase]} id="phase">
-                {tunnel.phase}
+                {t[`phase${tunnel.phase}`]}
               </span>
               {mode === 'OFFLINE_REPLAY' && (
-                <span className="badge UNVERIFIED" title="Simulated offline replay data">
-                  SIMULATED
+                <span className="badge UNVERIFIED" title={t.modeReplayTitle}>
+                  {t.simulated}
                 </span>
               )}
             </dd>
           </div>
-          <div title="Monotonic session id. Responses tagged with older sessions are dropped (#7548).">
-            <dt>Session</dt>
+          <div title={t.sessionHint}>
+            <dt>{t.session}</dt>
             <dd style={{ minWidth: 32 }}>#{tunnel.sessionId}</dd>
           </div>
           {tunnel.entryGateway && (
-            <div title="First mixnet hop reached over clearnet wss:// (documented exception).">
-              <dt>Entry gateway</dt>
+            <div title={t.gatewayHint}>
+              <dt>{t.gateway}</dt>
               <dd style={{ minWidth: 74 }}>{tunnel.entryGateway}</dd>
             </div>
           )}
-          <div title="Exit address confirmed by session echo check.">
-            <dt>Exit IP</dt>
+          <div title={t.exitHint}>
+            <dt>{t.exitIp}</dt>
             <dd style={{ minWidth: 112 }}>
-              {tunnel.exitIp ? `${tunnel.exitIp}${tunnel.exitCountry ? ' ' + tunnel.exitCountry : ''}` : 'pending'}
+              {tunnel.phase === 'READY' && tunnel.exitIp ? `${mask(tunnel.exitIp)}${tunnel.exitCountry ? ' ' + tunnel.exitCountry : ''}` : t.pending}
             </dd>
           </div>
-          <div title={'Concurrent requests in flight out of ' + tunnel.maxConcurrent}>
-            <dt>In flight</dt>
+          <div title={t.concurrency.replace('{max}', String(tunnel.maxConcurrent))}>
+            <dt>{t.inFlight}</dt>
             <dd style={{ minWidth: 28 }}>{tunnel.activeInFlight}/{tunnel.maxConcurrent}</dd>
           </div>
         </dl>

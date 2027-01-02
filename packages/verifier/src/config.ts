@@ -53,7 +53,9 @@ export function readConfig(args: string[], env = process.env) {
   const concurrency = Number(values.concurrency);
   if (registry !== undefined && !isAddress(registry)) throw new Error('Invalid registry address');
   if (!/^\d+$/.test(agentId) || BigInt(agentId) >= 2n ** 256n) throw new Error('Invalid agent ID');
-  if (!Number.isSafeInteger(samples) || samples < 1) throw new Error('Invalid sample count');
+  if (!Number.isSafeInteger(samples) || samples < 1 || samples > 200) {
+    throw new Error('Invalid sample count (expected 1..200)');
+  }
   if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 6) {
     throw new Error('Invalid concurrency (expected 1..6)');
   }

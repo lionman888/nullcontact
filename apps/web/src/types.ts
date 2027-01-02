@@ -1,3 +1,4 @@
+import type { MessageKey } from './i18n/messages.js';
 import type {
   EgressFlowEvent,
   HostileServerObservation,
@@ -15,7 +16,7 @@ export type StepId = 'discover' | 'a2a' | 'sign' | 'bypass' | 'kill';
 
 export interface UiFlowEvent extends EgressFlowEvent {
   pending?: boolean;
-  probe?: 'raw-fetch' | 'raw-ws' | 'pixel' | 'redirect' | 'oversize' | 'tunnel-down' | 'disallowed' | 'downgrade';
+  probe?: 'raw-fetch' | 'raw-ws' | 'pixel' | 'redirect' | 'oversized' | 'tunnelDown' | 'disallowed' | 'downgrade';
   probeFailed?: boolean;
   attemptedBytes?: number | null;
   breakdown?: Array<[string, number]> | null;
@@ -27,6 +28,7 @@ export interface UiFlowEvent extends EgressFlowEvent {
 }
 
 export interface UiObservation extends HostileServerObservation {
+  runId?: string; // Present on matched live rows only. Replay uses fixtures.
   sessionId: number;
   method: 'GET' | 'POST';
 }
@@ -40,11 +42,12 @@ export interface StepState {
 
 export interface OutcomeBanner {
   verdict: RequestVerdict | null;
-  title: string;
+  title: MessageKey;
+  values?: Record<string, string | number>;
   code: string;
   tab: InspectorTab;
   rowId?: string;
-  link: string;
+  link: MessageKey;
 }
 
 export interface A2aQuoteResult {
@@ -67,10 +70,17 @@ export interface ConsoleSnapshot {
   observations: UiObservation[];
   card: SanitizedAgentCard | null;
   tx: ManagedTxRecord;
+  verifiedHistoricalTx: {
+    hash: string;
+    blockNumber: number;
+    status: '0x1';
+    verifiedAtMs: number;
+    sessionId: number;
+  } | null;
   txLog: Partial<Record<ManagedTxRecord['txState'], number>>;
   rawTx: string | null;
   quote: A2aQuoteResult | null;
-  busy: StepId | 'demo' | 'bootstrap' | 'baseline' | null;
+  busy: StepId | 'demo' | 'bootstrap' | 'baseline' | 'reset' | null;
   stepInfo: Partial<Record<StepId, StepState>>;
   outcome: OutcomeBanner | null;
   selectedId: string | null;

@@ -2,11 +2,13 @@ import { describe, publicJson, readConfig, sdkVersions } from './config.js';
 import { isolated } from './jobs.js';
 
 async function main(): Promise<number> {
-  const { config } = readConfig([]);
-  const result = await isolated({ type: 'gate', config });
+  const { config, redact } = readConfig(process.argv.slice(2));
+  const gate = await isolated({ type: 'gate', config });
+  const passed = gate.failures.length === 0;
+  const json = publicJson({ passed, sdkVersions: sdkVersions(), ...gate }, redact);
+  // Build both outputs from the same redacted evidence.
+  const result = JSON.parse(json) as typeof gate;
   const unexpected = result.sockets.filter(item => item.classification === 'UNEXPECTED_CLEARNET');
-  const passed = result.failures.length === 0;
-  // Smoke is an interactive diagnostic. The report redacts addresses by default.
   const table = {
     'Local in-memory sanitizer': result.local.passed,
     'Mainnet bootstrap ms': result.bootstrapMs,
@@ -21,7 +23,7 @@ async function main(): Promise<number> {
     Passed: passed,
   };
   const lines = [
-    publicJson({ passed, sdkVersions: sdkVersions(), ...result }, false), '',
+    json, '',
     '| Check                     | Result |',
     '| ------------------------- | ------ |',
     ...Object.entries(table).map(([key, value]) =>

@@ -27,7 +27,10 @@ absent the peer is unknown. Neither runtime performs an external ASN lookup.
 ## Interpreting evidence
 
 - `GET /observer/events` returns the last 200 card, pixel and A2A requests
-  in chronological order and summarizes those retained events. Raw IPs require
+  in chronological order and summarizes those retained events. The response
+  echoes the selected `runId` (null for the default buffer) and records the
+  HTTP method on each row. The web console requires a matching run ID and
+  method before displaying server verification. Raw IPs require
   both `?redact=false` and `Authorization: Bearer <token>` with the observer
   or reset token. Only `allowPublicRawIps: true` (`ALLOW_PUBLIC_RAW_IPS=true`)
   allows that query without authentication. Keep this option off on public servers.

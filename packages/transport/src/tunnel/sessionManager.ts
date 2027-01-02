@@ -9,6 +9,7 @@ import { secureTunnelOptions, StaleSessionError, TunnelNotReadyError } from '../
 export interface SessionOptions {
   backendFactory?: NymBackendFactory;
   tunnelOptions?: SetupMixTunnelOpts;
+  bootstrapTimeoutMs?: number;
   keepaliveProbe?: () => Promise<unknown>;
   maxKeepaliveFailures?: number;
 }
@@ -34,6 +35,7 @@ export class TunnelSessionManager {
   private readonly queue: Waiter[] = [];
   private readonly factory: NymBackendFactory;
   private readonly settings: SetupMixTunnelOpts;
+  private readonly bootstrapTimeoutMs: number;
   private readonly probe?: () => Promise<unknown>;
   private readonly maxKeepaliveFailures: number;
   private failures = 0;
@@ -43,6 +45,11 @@ export class TunnelSessionManager {
   constructor(options: SessionOptions = {}) {
     this.factory = options.backendFactory ?? createIsolatedNymBackend;
     this.settings = secureTunnelOptions(options.tunnelOptions);
+    this.bootstrapTimeoutMs = options.bootstrapTimeoutMs ?? 60_000;
+    if (!Number.isSafeInteger(this.bootstrapTimeoutMs) || this.bootstrapTimeoutMs < 1 ||
+        this.bootstrapTimeoutMs > 2_147_483_647) {
+      throw new RangeError('bootstrapTimeoutMs must be a positive 32-bit timer interval');
+    }
     this.probe = options.keepaliveProbe;
     this.maxKeepaliveFailures = options.maxKeepaliveFailures ?? 3;
     if (!Number.isSafeInteger(this.maxKeepaliveFailures) || this.maxKeepaliveFailures < 1) {
@@ -90,6 +97,17 @@ export class TunnelSessionManager {
     await this.detach();
   }
 
+  private async setup(session: TunnelStatus, cleanup: Promise<void>): Promise<void> {
+    await cleanup;
+    this.assertCurrent(session);
+    session.phase = 'BOOTSTRAPPING';
+    const backend = this.backend = this.factory();
+    await backend.setupMixTunnel(secureTunnelOptions(this.settings));
+    this.assertCurrent(session);
+    const state = await backend.getTunnelState();
+    if (state.state !== 'ready') throw new TunnelNotReadyError('Nym setup ended in ' + state.state);
+  }
+
   private async start(phase: 'BOOTSTRAPPING' | 'ROTATING'): Promise<TunnelStatus> {
     const cleanup = this.detach();
     this.lifetime = new AbortController();
@@ -97,16 +115,18 @@ export class TunnelSessionManager {
     const session = this.state = initialStatus(this.state.sessionId + 1);
     session.phase = phase;
     const started = performance.now();
+    const signal = this.sessionSignal;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancel: () => void;
+    const deadline = new Promise<never>((_, reject) => {
+      cancel = () => reject(signal.reason);
+      signal.addEventListener('abort', cancel, { once: true });
+      timer = setTimeout(() => reject(new DOMException('Nym bootstrap timed out', 'TimeoutError')),
+        this.bootstrapTimeoutMs);
+    });
     try {
-      await cleanup;
+      await Promise.race([this.setup(session, cleanup), deadline]);
       this.assertCurrent(session);
-      session.phase = 'BOOTSTRAPPING';
-      const backend = this.backend = this.factory();
-      await backend.setupMixTunnel(secureTunnelOptions(this.settings));
-      this.assertCurrent(session);
-      const state = await backend.getTunnelState();
-      this.assertCurrent(session);
-      if (state.state !== 'ready') throw new TunnelNotReadyError('Nym setup ended in ' + state.state);
       session.phase = 'READY';
       session.bootstrapMs = Math.round(performance.now() - started);
       this.armKeepalive(session);
@@ -114,8 +134,12 @@ export class TunnelSessionManager {
     } catch (error) {
       this.assertCurrent(session);
       session.phase = 'FAILED';
-      await this.detach();
+      // Teardown is serialized with the next start, even if disconnect hangs.
+      void this.detach();
       throw error;
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', cancel!);
     }
   }
 

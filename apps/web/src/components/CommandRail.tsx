@@ -1,3 +1,4 @@
+import { operatorRedactor } from '../engine/redact.js';
 import type { Messages } from '../i18n/messages.js';
 import type { ConsoleSnapshot, InspectorTab, StepId } from '../types.js';
 
@@ -14,18 +15,19 @@ interface CommandRailProps {
 }
 
 export function CommandRail({ snap, t, onRunStep, onToggleTimeout, onOpenOutcome }: CommandRailProps) {
+  const mask = operatorRedactor(snap);
   const locked = Boolean(snap.busy);
   const outcome = snap.outcome;
   const steps: Array<{ id: StepId; keyNum: string; title: string; desc: string }> = [
     { id: 'discover', keyNum: '1', title: t.step1Title, desc: t.step1Desc },
     { id: 'a2a', keyNum: '2', title: t.step2Title, desc: t.step2Desc },
-    { id: 'sign', keyNum: '3', title: t.step3Title, desc: t.step3Desc },
+    { id: 'sign', keyNum: '3', title: t.step3Title, desc: snap.mode === 'LIVE_NYM' ? t.step3Desc : t.step3Replay },
     { id: 'bypass', keyNum: '4', title: t.step4Title, desc: t.step4Desc },
     { id: 'kill', keyNum: '5', title: t.step5Title, desc: t.step5Desc },
   ];
 
   return (
-    <section className={'panel rail' + (locked ? ' busy' : '')} id="rail" aria-label="Workflow steps and adversarial drills">
+    <section className={'panel rail' + (locked ? ' busy' : '')} id="rail" aria-label={t.workflow}>
       {steps.map((step) => {
         const info = snap.stepInfo[step.id];
         const running = Boolean(info?.running);
@@ -34,7 +36,7 @@ export function CommandRail({ snap, t, onRunStep, onToggleTimeout, onOpenOutcome
           : info?.error
             ? t.stateStopped
             : info?.at && info.ms !== undefined
-              ? `Done ${clock(info.at)}, ${(info.ms / 1000).toFixed(1)} s`
+              ? `${t.done} ${clock(info.at)}, ${(info.ms / 1000).toFixed(1)} s`
               : t.stateReady;
 
         return (
@@ -59,10 +61,10 @@ export function CommandRail({ snap, t, onRunStep, onToggleTimeout, onOpenOutcome
                   type="checkbox"
                   id="opt-timeout"
                   checked={snap.simulateTimeout}
-                  disabled={snap.busy === 'sign'}
+                  disabled={locked}
                   onChange={(e) => onToggleTimeout(e.target.checked)}
                 />
-                {t.simTimeout}
+                {snap.mode === 'LIVE_NYM' ? t.rotateReceipt : t.simTimeout}
               </label>
             )}
             <div className="step-foot">
@@ -77,20 +79,20 @@ export function CommandRail({ snap, t, onRunStep, onToggleTimeout, onOpenOutcome
         {outcome ? (
           <>
             <span className={'badge ' + (outcome.verdict ?? 'UNVERIFIED')}>
-              {outcome.verdict ?? 'LOCAL'}
+              {outcome.verdict ?? t.local}
             </span>
-            <b>{outcome.title}</b>
-            <span className="mono">{outcome.code}</span>
+            <b>{mask(t[outcome.title].replace(/\{(\w+)\}/g, (_, key: string) => String(outcome.values?.[key] ?? '')))}</b>
+            <span className="mono">{mask(outcome.code)}</span>
             <button
               type="button"
               onClick={() => onOpenOutcome(outcome.tab, outcome.rowId)}
             >
-              {outcome.link}
+              {t[outcome.link]}
             </button>
           </>
         ) : (
           <>
-            <span className="badge UNVERIFIED">READY</span>
+            <span className="badge UNVERIFIED">{t.stateReady}</span>
             <b>{t.awaitingFirstContact}</b>
             <span className="mono">
               {t.awaitingHint.replace('{id}', snap.agentId)}

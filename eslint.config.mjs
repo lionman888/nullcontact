@@ -3,7 +3,7 @@ import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 const production = ['packages/*/src/**/*.ts', 'apps/*/src/**/*.{ts,tsx}'];
-const tests = 'packages/*/test/**/*.ts';
+const tests = ['packages/*/test/**/*.ts', 'apps/web/test/**/*.{ts,tsx}'];
 const message = 'Use the guarded NullContact transport. Clearnet requires an explicit, reviewed exception.';
 
 // Each exception rebuilds the same restrictions with a single capability added.
@@ -63,7 +63,7 @@ function egressRules({ nym, worker, baseline, server, audit, config } = {}) {
 export default defineConfig(
   { ignores: ['**/node_modules/**', '**/dist/**', 'ui-prototypes/**', '**/coverage/**'] },
   {
-    files: [...production, tests],
+    files: [...production, ...tests],
     extends: [js.configs.recommended, tseslint.configs.recommended],
   },
   // Tests may use real local sockets, HTTP and controlled mock backends.

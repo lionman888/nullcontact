@@ -34,8 +34,8 @@ afterEach(async () => {
 });
 
 // Only the RPC peer is simulated. Signing, ABI decoding, transport and session rotation are real.
-async function fixture(scenario: Scenario, confirmationWindowMs = 0,
-  options: Pick<RecoverableTxOptions, 'pendingStore' | 'maxGasLimit' | 'maxGasPriceWei' | 'onState'> = {}) {
+async function fixture(scenario: Scenario, confirmationWindowMs = 100,
+  options: Pick<RecoverableTxOptions, 'pendingStore' | 'maxGasLimit' | 'maxGasPriceWei' | 'onState' | 'pollTimeoutMs'> = {}) {
   const privateKey = generatePrivateKey();
   const from = privateKeyToAccount(privateKey).address;
   const states: ManagedTxRecord[] = [];
@@ -47,6 +47,8 @@ async function fixture(scenario: Scenario, confirmationWindowMs = 0,
     afterFinalized?: Scenario;
     afterBroadcast?: Scenario;
     onBroadcast?: () => void;
+    receiptDelayMs?: number;
+    finalizedNonce?: string;
     rejection?: string;
     gas: string;
     gasPrice: string;
@@ -89,7 +91,7 @@ async function fixture(scenario: Scenario, confirmationWindowMs = 0,
         if (method === 'eth_getTransactionCount') {
           if (params[1] !== 'finalized') return ok('0x4');
           if (behavior.afterFinalized) behavior.scenario = behavior.afterFinalized;
-          return ok('0x1');
+          return ok(behavior.finalizedNonce ?? '0x0');
         }
         if (method === 'eth_gasPrice') return ok(behavior.gasPrice);
         if (method === 'eth_estimateGas') return ok(behavior.gas);
@@ -103,6 +105,9 @@ async function fixture(scenario: Scenario, confirmationWindowMs = 0,
           return ok(mode === 'mismatched reply' ? blockHash : keccak256(broadcast.raw));
         }
         if (!broadcast.raw) throw new Error('No submission recorded.');
+        if (method === 'eth_getTransactionReceipt' && behavior.receiptDelayMs) {
+          await new Promise(resolve => setTimeout(resolve, behavior.receiptDelayMs));
+        }
         if (mode === 'missing') return ok(null);
         const hash = keccak256(broadcast.raw);
         const input = parseTransaction(broadcast.raw).data!;
@@ -140,6 +145,29 @@ async function fixture(scenario: Scenario, confirmationWindowMs = 0,
 }
 
 describe('RecoverableTxMachine', () => {
+  it('issues no confirmation or recovery RPCs when the window is zero', async () => {
+    const { client, calls } = await fixture('success', 0);
+    const record = await client.updateAgentUri(update);
+    expect(record.txState).toBe('UNKNOWN');
+    expect((await client.recoverAfterUnknown(record, { rebroadcastIfAbsent: true })).txState).toBe('UNKNOWN');
+    expect(calls.map(call => call.method)).toEqual(['eth_sendRawTransaction']);
+  });
+
+  it('caps every receipt and transaction poll by both its timeout and the remaining window', async () => {
+    const { client, behavior, transport } = await fixture('missing', 20, { pollTimeoutMs: 15 });
+    vi.useFakeTimers();
+    const rpc = vi.spyOn(transport, 'guardedJsonRpc');
+    behavior.receiptDelayMs = 8;
+    const result = client.updateAgentUri(update);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(await result).toMatchObject({ txState: 'UNKNOWN', recoveryNote: expect.stringContaining('window elapsed') });
+    expect(rpc.mock.calls.slice(1).map(([, payload, meta]) => [payload.method, meta?.timeoutMs])).toEqual([
+      ['eth_getTransactionReceipt', 15], ['eth_getTransactionByHash', 12], ['eth_getTransactionReceipt', 2],
+    ]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(rpc).toHaveBeenCalledTimes(4);
+  });
+
   it('publishes a locally signed chain 97 hash before the only broadcast and recovers on a fresh session', async () => {
     const { client, from, states, calls, broadcast } = await fixture('timeout');
     const record = await client.updateAgentUri(update);
@@ -216,6 +244,7 @@ describe('RecoverableTxMachine', () => {
     const { client, behavior, calls } = await fixture('timeout', 20);
     const record = await client.updateAgentUri(update);
     behavior.scenario = 'missing';
+    behavior.finalizedNonce = '0x1';
     vi.useFakeTimers();
     const recovery = client.recoverAfterUnknown(record);
     await vi.advanceTimersByTimeAsync(25);
@@ -225,18 +254,36 @@ describe('RecoverableTxMachine', () => {
     expect(calls.filter(call => call.method === 'eth_sendRawTransaction')).toHaveLength(1);
   });
 
+  it('keeps the submission unresolved if the final hash recheck exceeds the same deadline', async () => {
+    const { client, behavior, transport } = await fixture('timeout', 20);
+    const record = await client.updateAgentUri(update);
+    behavior.scenario = 'missing';
+    behavior.finalizedNonce = '0x1';
+    behavior.receiptDelayMs = 4;
+    vi.useFakeTimers();
+    const rpc = vi.spyOn(transport, 'guardedJsonRpc');
+    const recovery = client.recoverAfterUnknown(record);
+    await vi.advanceTimersByTimeAsync(20);
+    expect((await recovery).txState).toBe('UNKNOWN');
+    expect(rpc.mock.calls.slice(-2).map(([, payload, meta]) => [payload.method, meta?.timeoutMs])).toEqual([
+      ['eth_getTransactionCount', 2], ['eth_getTransactionReceipt', 2],
+    ]);
+    await expect(client.updateAgentUri(update)).rejects.toThrow('Resolve');
+  });
+
   it.each([
     ['success', 'CONFIRMED'],
     ['reverted', 'FAILED'],
     ['pending', 'UNKNOWN'],
   ] as const)('rechecks the hash after a finalized nonce advance with %s evidence', async (afterFinalized, expected) => {
-    const { client, calls, behavior } = await fixture('timeout', 10);
+    const { client, calls, behavior } = await fixture('timeout', 20);
     const record = await client.registerAgent(update);
     behavior.scenario = 'missing';
+    behavior.finalizedNonce = '0x1';
     behavior.afterFinalized = afterFinalized;
     vi.useFakeTimers();
     const recovery = client.recoverAfterUnknown(record);
-    await vi.advanceTimersByTimeAsync(11);
+    await vi.advanceTimersByTimeAsync(21);
     const result = await recovery;
     expect(result).toMatchObject({ txState: expected, blockNumber: expected === 'UNKNOWN' ? null : 42 });
     const pair = ['eth_getTransactionReceipt', 'eth_getTransactionByHash'];
@@ -315,7 +362,7 @@ describe('RecoverableTxMachine', () => {
   it('keeps record-only recovery read-only even if a retry is requested', async () => {
     const { client, calls, behavior, transport, rpcUrl } = await fixture('timeout');
     const record = await client.registerAgent(update);
-    const reloaded = new RecoverableTxMachine({ transport, rpcUrl, confirmationWindowMs: 0 });
+    const reloaded = new RecoverableTxMachine({ transport, rpcUrl, confirmationWindowMs: 100 });
     behavior.scenario = 'missing';
     expect((await reloaded.recoverAfterUnknown(record, { rebroadcastIfAbsent: true })).txState).toBe('UNKNOWN');
     expect(reloaded.exportPendingState()).toBeNull();
@@ -338,7 +385,7 @@ describe('RecoverableTxMachine', () => {
     expect(atDispatch).toMatchObject({ record: { txState: 'BROADCASTING' }, raw: broadcast.raw });
     expect(pendingStore.load()?.record).toEqual(record);
     expect(pendingStore.clear).not.toHaveBeenCalled();
-    const options = { transport, rpcUrl, privateKey, confirmationWindowMs: 0, pendingStore };
+    const options = { transport, rpcUrl, privateKey, confirmationWindowMs: 100, pendingStore };
     expect(new RecoverableTxMachine(options).exportPendingState()).toEqual(saved);
     // Restore only what a process killed during dispatch could have exported.
     saved = null;
@@ -371,7 +418,7 @@ describe('RecoverableTxMachine', () => {
 
   it('isolates a throwing listener during signing, submission and confirmation', async () => {
     const onState = vi.fn(() => { throw new Error('UI offline'); });
-    const { client } = await fixture('success', 0, { onState });
+    const { client } = await fixture('success', 100, { onState });
     expect((await client.registerAgent(update)).txState).toBe('CONFIRMED');
     expect(onState).toHaveBeenCalledTimes(3);
     expect(client.tx.exportPendingState()).toBeNull();
@@ -386,7 +433,7 @@ describe('RecoverableTxMachine', () => {
     await expect(client.registerAgent({ newAgentUri })).rejects.toThrow('maxGasPriceWei');
     expect(states).toHaveLength(0);
     expect(calls.some(call => call.method === 'eth_sendRawTransaction')).toBe(false);
-    const capped = await fixture('success', 0, { maxGasLimit: update.gas, maxGasPriceWei: update.gasPrice });
+    const capped = await fixture('success', 100, { maxGasLimit: update.gas, maxGasPriceWei: update.gasPrice });
     await expect(capped.client.registerAgent({ ...update, gas: update.gas + 1n })).rejects.toThrow('maxGasLimit');
     await expect(capped.client.registerAgent({ ...update, gasPrice: 4n })).rejects.toThrow('maxGasPriceWei');
     expect((await capped.client.registerAgent(update)).txState).toBe('CONFIRMED');

@@ -1,4 +1,4 @@
-import { redactIp } from '@nullcontact/shared';
+import { operatorRedactor } from '../engine/redact.js';
 import type { Messages } from '../i18n/messages.js';
 import type { ConsoleSnapshot, UiObservation } from '../types.js';
 import { Icon } from './Icons.js';
@@ -37,27 +37,25 @@ export function HostileServerHero({ snap, t, onSelectObs, onRunDemo, onReset }: 
   const nymLast = last('NYM_PROTECTED');
   const nymCard = last('NYM_PROTECTED', '/agent-card.json');
   const nymA2a = last('NYM_PROTECTED', '/a2a');
-  const nymPixelHits = log('NYM_PROTECTED', '/pixel.png').length;
+  const nymPixels = log('NYM_PROTECTED').filter(o => o.endpoint === '/pixel.png' || o.trackingPixelHit);
+  const nymPixelHits = nymPixels.length;
   const pixelBlockedLocally = snap.events.some(
-    (e) => e.probe === 'pixel' || e.method === 'IMG_BLOCKED' || e.method === 'IMG_PIXEL_BLOCKED',
+    (e) => e.verdict === 'BLOCKED' && e.probe === 'pixel' && !e.probeFailed,
   );
   // Strict evidence rule: only claim server-confirmed 0 pixel hits when the server log
   // actually recorded this run's Nym card request (or A2A) with 0 pixel hits.
-  const serverConfirmedZeroPixels = Boolean((nymCard || nymA2a) && nymPixelHits === 0);
+  const replay = snap.mode === 'OFFLINE_REPLAY';
+  const matched = (nymCard?.method === 'GET' && (replay || nymCard.runId)) ||
+    (nymA2a?.method === 'POST' && (replay || nymA2a.runId));
+  const serverConfirmedZeroPixels = nymPixelHits === 0 && Boolean(matched);
 
-  const directIpRaw = snap.directEchoIp ?? directCard?.observedIp ?? null;
-  const directIpDisplay = directIpRaw
-    ? (snap.redact ? redactIp(directIpRaw) : directIpRaw)
-    : null;
+  const mask = operatorRedactor(snap);
+  const directIpDisplay = mask(snap.directEchoIp ?? directCard?.observedIp ?? '');
   const directAsn = snap.directEchoAsn ?? directCard?.observedAsn;
-
-  const nymIpRaw = nymLast?.observedIp ?? snap.nymEchoIp ?? snap.tunnel.exitIp ?? null;
-  const nymAsn = nymLast?.observedAsn
-    ? `${nymLast.observedAsn}${snap.nymEchoCountry ? ' ' + snap.nymEchoCountry : ''}, Nym exit`
-    : nymIpRaw
-      ? `Nym exit${snap.tunnel.exitCountry ? ' ' + snap.tunnel.exitCountry : ''}`
-      : 'Run step 1';
-
+  const directUa = mask(directCard?.userAgent || snap.directUserAgent || '--');
+  const active = snap.tunnel.phase === 'READY';
+  const exit = active ? snap.tunnel.exitIp ?? snap.nymEchoIp : null;
+  const country = snap.tunnel.exitIp ? snap.tunnel.exitCountry : snap.nymEchoCountry;
   const renderRow = (opts: {
     key: string;
     obs?: UiObservation;
@@ -100,9 +98,11 @@ export function HostileServerHero({ snap, t, onSelectObs, onRunDemo, onReset }: 
     <section className="panel" id="hero" aria-labelledby="hero-title">
       <div className="panel-head">
         <h2 id="hero-title">{t.heroTitle}</h2>
-        <span className="prov"><Icon name="eye" />{t.serverObserved}</span>
+        {(replay || snap.observations.length > 0) && (
+          <span className="prov"><Icon name="eye" />{replay ? t.simulated : t.serverObserved}</span>
+        )}
         <span className="mono" style={{ fontSize: '11px', color: 'var(--ink-3)' }}>
-          {host} / Agent #{snap.agentId}
+          {host} / {t.repAgent} #{snap.agentId}
         </span>
         <div className="spacer" />
         <button
@@ -134,10 +134,10 @@ export function HostileServerHero({ snap, t, onSelectObs, onRunDemo, onReset }: 
               <>
                 <div className="seen-ip">{directIpDisplay}</div>
                 <div className="seen-as">
-                  {directAsn ? `${snap.redact ? 'AS[redacted]' : directAsn}, ` : ''}operator IP
+                  {directAsn ? `${snap.redact ? 'AS[' + t.redacted + ']' : directAsn}, ` : ''}{t.operatorIp}
                 </div>
-                <div className="seen-ua" title={snap.directUserAgent}>
-                  UA {compactUa(snap.directUserAgent)}
+                <div className="seen-ua" title={directUa}>
+                  UA {compactUa(directUa)}
                 </div>
               </>
             ) : (
@@ -153,30 +153,30 @@ export function HostileServerHero({ snap, t, onSelectObs, onRunDemo, onReset }: 
                 key: 'd-card',
                 obs: directCard,
                 label: 'GET /agent-card.json',
-                code: directCard ? 200 : '--',
-                note: directCard ? 'Real IP logged' : 'Run full demo to capture',
+                code: '--',
+                note: directCard ? t.loggedIp : t.runToCapture,
                 tone: directCard ? '' : 'waiting',
               })}
               {renderRow({
                 key: 'd-pixel',
                 obs: directPixel,
                 label: 'GET /pixel.png',
-                code: directPixel ? 200 : '--',
-                note: directPixel ? 'Pixel served' : 'Not run yet',
+                code: '--',
+                note: directPixel ? t.pixelServed : t.notRunYet,
                 tone: directPixel ? 'hit' : 'waiting',
               })}
               {renderRow({
                 key: 'd-a2a',
                 label: 'POST /a2a',
                 code: '--',
-                note: 'Not in baseline run',
+                note: t.notBaseline,
                 tone: 'waiting',
               })}
             </ul>
             <div className="pane-foot">
               {directPixel ? (
                 <span className="outcome exposed">
-                  <Icon name="eye" />{t.exposedBanner}
+                  <Icon name="eye" />{replay ? t.replayExposed : t.exposedBanner}
                 </span>
               ) : (
                 <span className="outcome">
@@ -191,20 +191,22 @@ export function HostileServerHero({ snap, t, onSelectObs, onRunDemo, onReset }: 
           <div className="pane-id">
             <div className="pane-name">
               <h3>{t.nymVia}</h3>
-              {nymIpRaw && <span className="badge ROUTED">ROUTED</span>}
+              {exit && <span className="badge ROUTED">ROUTED</span>}
             </div>
-            {nymIpRaw ? (
+            {exit ? (
               <>
-                <div className="seen-ip">{nymIpRaw}</div>
-                <div className="seen-as">{nymAsn}</div>
-                <div className="seen-ua">UA (X11; Linux x86_64) mix-fetch 3.1.2</div>
+                <div className="seen-ip">{mask(exit)}</div>
+                <div className="seen-as">{t.activeExit} #{snap.tunnel.sessionId} {country ?? ''}</div>
               </>
             ) : (
-              <>
-                <div className="seen-ip idle">{t.noRequestYet}</div>
-                <div className="seen-as">{t.runStep1}</div>
-              </>
+              <div className="seen-ip idle">{active ? t.pending : t.noRequestYet}</div>
             )}
+            {nymLast ? (
+              <>
+                <div className="seen-as">{t.lastObserved} #{nymLast.sessionId} / {mask(nymLast.observedIp)}</div>
+                <div className="seen-ua">UA {compactUa(mask(nymLast.userAgent || '--'))}</div>
+              </>
+            ) : !active && <div className="seen-as">{t.runStep1}</div>}
           </div>
           <div>
             <ul className="access">
@@ -212,36 +214,39 @@ export function HostileServerHero({ snap, t, onSelectObs, onRunDemo, onReset }: 
                 key: 'n-card',
                 obs: nymCard,
                 label: 'GET /agent-card.json',
-                code: nymCard ? 200 : '--',
-                note: nymCard ? 'Exit IP logged' : 'Waiting for step 1',
+                code: nymCard ? '#' + nymCard.sessionId : '--',
+                note: nymCard ? t.loggedExit : t.waitingOne,
                 tone: nymCard ? '' : 'waiting',
               })}
               {renderRow({
                 key: 'n-pixel',
-                label: nymPixelHits > 0 ? 'GET /pixel.png' : 'No pixel request',
-                code: nymPixelHits > 0 ? `${nymPixelHits} hits` : '--',
+                obs: nymPixels.at(-1),
+                label: 'GET /pixel.png',
+                code: nymPixelHits > 0 ? t.pixelHits.replace('{count}', String(nymPixelHits)) : '--',
                 note: nymPixelHits > 0
-                  ? 'UNEXPECTED PIXEL HIT'
+                  ? t.unexpectedPixel
                   : serverConfirmedZeroPixels
-                    ? '0 in server log'
+                    ? t.zeroInLog
                     : pixelBlockedLocally
-                      ? 'Blocked locally'
-                      : 'Waiting for step 1',
+                      ? t.localBlock
+                      : t.waitingOne,
                 tone: nymPixelHits > 0 ? 'hit' : serverConfirmedZeroPixels ? '' : 'waiting',
               })}
               {renderRow({
                 key: 'n-a2a',
                 obs: nymA2a,
                 label: 'POST /a2a',
-                code: nymA2a ? 200 : '--',
-                note: nymA2a ? `Via Nym exit #${nymA2a.sessionId}` : 'Waiting for step 2',
+                code: nymA2a ? '#' + nymA2a.sessionId : '--',
+                note: nymA2a ? t.loggedExit : t.waitingTwo,
                 tone: nymA2a ? '' : 'waiting',
               })}
             </ul>
             <div className="pane-foot">
-              {serverConfirmedZeroPixels ? (
+              {nymPixelHits > 0 ? (
+                <span className="outcome exposed"><Icon name="eye" />{t.unexpectedPixel}</span>
+              ) : serverConfirmedZeroPixels ? (
                 <span className="outcome safe">
-                  <Icon name="shield" />{t.safeBanner}
+                  <Icon name="shield" />{replay ? t.replayZero : t.safeBanner} #{nymLast?.sessionId}
                 </span>
               ) : pixelBlockedLocally ? (
                 <span className="outcome">

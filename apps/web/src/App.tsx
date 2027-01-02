@@ -41,26 +41,20 @@ export function App() {
   const [showOverview, setShowOverview] = useState<boolean>(true);
   const t = useMemo(() => getMessages(lang), [lang]);
 
-  const handleRunLiveFromOverview = () => {
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
+  const runFromOverview = (mode: AppMode) => {
     setShowOverview(false);
     controller.setView('console');
-    void (async () => {
-      if (snap.mode !== 'LIVE_NYM') {
-        await controller.setMode('LIVE_NYM');
-      }
-      await controller.runFullDemo();
-    })();
+    void controller.runFullDemo(mode);
   };
 
-  const handleRunQuickPreview = () => {
-    setShowOverview(false);
-    controller.setView('console');
-    void (async () => {
-      if (snap.mode !== 'OFFLINE_REPLAY') {
-        await controller.setMode('OFFLINE_REPLAY');
-      }
-      await controller.runFullDemo();
-    })();
+  const reset = () => {
+    void controller.reset().then(applied => {
+      if (applied) setToastMsg(t.toastReset);
+    });
   };
 
   const showToast = (msg: string) => {
@@ -94,8 +88,7 @@ export function App() {
         return;
       }
       if (key === 'r') {
-        void controller.reset();
-        showToast('State reset');
+        reset();
         return;
       }
       if (key === 'd' && !snap.busy) {
@@ -124,11 +117,11 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [controller, snap.busy, snap.events, snap.filter, snap.selectedId, snap.view]);
+  }, [controller, snap.busy, snap.events, snap.filter, snap.selectedId, snap.view, t]);
 
   const liveReady = snap.mode === 'LIVE_NYM' && snap.tunnel.phase === 'READY';
   const keepaliveAge = liveReady && snap.tunnel.lastKeepaliveAt
-    ? String(Math.max(0, Math.floor((nowMs - snap.tunnel.lastKeepaliveAt) / 1000))).padStart(2, '0') + 's ago'
+    ? String(Math.max(0, Math.floor((nowMs - snap.tunnel.lastKeepaliveAt) / 1000))).padStart(2, '0')
     : null;
 
   return (
@@ -141,8 +134,9 @@ export function App() {
         guideOpen={guideOpen}
         onView={(v) => controller.setView(v)}
         onMode={(m) => {
-          void controller.setMode(m);
-          showToast(m === 'LIVE_NYM' ? 'Switched to Live Nym WASM mode' : 'Switched to Offline Replay (simulated data)');
+          void controller.setMode(m).then(applied => {
+            if (applied) showToast(m === 'LIVE_NYM' ? t.toastLive : t.toastReplay);
+          });
         }}
         onLang={(nextLang) => setLang(nextLang)}
         onToggleGuide={() => setGuideOpen((prev) => !prev)}
@@ -159,8 +153,8 @@ export function App() {
             <ProductOverview
               t={t}
               busy={Boolean(snap.busy)}
-              onRunLive={handleRunLiveFromOverview}
-              onRunQuickPreview={handleRunQuickPreview}
+              onRunLive={() => runFromOverview('LIVE_NYM')}
+              onRunQuickPreview={() => runFromOverview('OFFLINE_REPLAY')}
               onDismiss={() => setShowOverview(false)}
             />
           </div>
@@ -172,10 +166,7 @@ export function App() {
               t={t}
               onSelectObs={(id) => controller.selectItem(id)}
               onRunDemo={() => void controller.runFullDemo()}
-              onReset={() => {
-                void controller.reset();
-                showToast('State reset');
-              }}
+              onReset={reset}
             />
             <div className="bench">
               <div className="bench-left">
@@ -217,7 +208,7 @@ export function App() {
           <Icon name={snap.mode === 'LIVE_NYM' ? 'shield' : 'info'} />
           {snap.mode === 'LIVE_NYM' ? t.footLive : t.footReplay}
         </span>
-        {keepaliveAge && <span className="mono">keepalive {keepaliveAge}</span>}
+        {keepaliveAge && <span className="mono">{t.keepaliveAge.replace('{age}', keepaliveAge)}</span>}
         <div className="hints">
           <span><kbd>1</kbd>-<kbd>5</kbd> {t.hintStep}</span>
           <span><kbd>J</kbd><kbd>K</kbd> {t.hintRow}</span>

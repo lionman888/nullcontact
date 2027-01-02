@@ -1,4 +1,6 @@
-import { BSC_TESTNET_CHAIN_ID, DEFAULT_BSC_TESTNET_RPC_URL, type ManagedTxRecord } from '@nullcontact/shared';
+import {
+  BSC_TESTNET_CHAIN_ID, DEFAULT_BSC_TESTNET_RPC_URL, DEFAULT_RPC_TIMEOUT_MS, type ManagedTxRecord,
+} from '@nullcontact/shared';
 import {
   decodeEventLog, decodeFunctionData, encodeFunctionData, getAddress, isAddress, isHash,
   keccak256, parseTransaction, recoverTransactionAddress,
@@ -10,7 +12,7 @@ import {
   EgressPolicyError, PayloadBudgetExceededError, RedirectBlockedError, StaleSessionError,
 } from '../policy/egressPolicy.js';
 import {
-  isPostDispatchError, isPreDispatchError, JsonRpcError, type NullContactTransport,
+  isPostDispatchError, isPreDispatchError, JsonRpcError, type FlowMeta, type NullContactTransport,
 } from '../transport/nullContactTransport.js';
 
 /** Treat signed bytes as sensitive. Anyone holding them can submit this transaction. */
@@ -39,6 +41,7 @@ export interface RecoverableTxOptions {
   onState?: (record: ManagedTxRecord) => void;
   confirmationWindowMs?: number;
   pollIntervalMs?: number;
+  pollTimeoutMs?: number;
   pendingStore?: PendingTxStore;
   maxGasLimit?: bigint;
   maxGasPriceWei?: bigint;
@@ -148,6 +151,7 @@ export class RecoverableTxMachine {
   private readonly rpcUrl: string;
   private readonly windowMs: number;
   private readonly pollMs: number;
+  private readonly pollTimeoutMs: number;
   private readonly onState?: (record: ManagedTxRecord) => void;
   private readonly pendingStore?: PendingTxStore;
   private readonly maxGasLimit: bigint;
@@ -161,9 +165,11 @@ export class RecoverableTxMachine {
     this.rpcUrl = options.rpcUrl ?? DEFAULT_BSC_TESTNET_RPC_URL;
     this.windowMs = options.confirmationWindowMs ?? 60_000;
     this.pollMs = options.pollIntervalMs ?? 3_000;
+    this.pollTimeoutMs = options.pollTimeoutMs ?? DEFAULT_RPC_TIMEOUT_MS;
     if (!Number.isSafeInteger(this.windowMs) || this.windowMs < 0 ||
+        !Number.isSafeInteger(this.pollTimeoutMs) || this.pollTimeoutMs <= 0 || this.pollTimeoutMs > 2_147_483_647 ||
         !Number.isSafeInteger(this.pollMs) || this.pollMs <= 0 || this.pollMs > 2_147_483_647) {
-      throw new RangeError('Invalid confirmation window or poll interval.');
+      throw new RangeError('Invalid confirmation window, poll timeout or poll interval.');
     }
     this.onState = options.onState;
     this.maxGasLimit = options.maxGasLimit ?? 1_000_000n;
@@ -208,8 +214,14 @@ export class RecoverableTxMachine {
     return record;
   }
 
-  private rpc<T>(method: string, params: unknown[]): Promise<T> {
-    return this.transport.guardedJsonRpc<T>(this.rpcUrl, { method, params }, { flowStage: 'MANAGE' });
+  private rpc<T>(method: string, params: unknown[], deadline?: number): Promise<T> {
+    const meta: FlowMeta = { flowStage: 'MANAGE' };
+    if (deadline !== undefined) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new DOMException('Confirmation window elapsed', 'TimeoutError');
+      meta.timeoutMs = Math.min(this.pollTimeoutMs, remaining);
+    }
+    return this.transport.guardedJsonRpc<T>(this.rpcUrl, { method, params }, meta);
   }
 
   async executeTransaction(params: ExecuteTransactionParams): Promise<ManagedTxRecord> {
@@ -328,22 +340,25 @@ export class RecoverableTxMachine {
     return sessionId === record.sessionId && phase === 'READY';
   }
 
-  private async lookup(record: ManagedTxRecord) {
+  private async lookup(record: ManagedTxRecord, deadline: number) {
     const params = [record.precomputedHash];
-    const receipt = await this.rpc<RpcTransactionReceipt | null>('eth_getTransactionReceipt', params);
+    const receipt = await this.rpc<RpcTransactionReceipt | null>('eth_getTransactionReceipt', params, deadline);
     if (!this.current(record)) throw new StaleSessionError(record.sessionId);
-    const tx = await this.rpc<RpcTransaction | null>('eth_getTransactionByHash', params);
+    const tx = await this.rpc<RpcTransaction | null>('eth_getTransactionByHash', params, deadline);
     if (!this.current(record)) throw new StaleSessionError(record.sessionId);
+    if (Date.now() >= deadline) throw new DOMException('Confirmation window elapsed', 'TimeoutError');
     return { receipt, tx, missing: receipt === null && tx === null };
   }
 
   private async observe(record: ManagedTxRecord, recovery?: RecoveryOptions): Promise<ManagedTxRecord> {
     const deadline = Date.now() + this.windowMs;
+    const elapsed = () => unknown(record, 'Confirmation window elapsed without a verified receipt.');
     let replay = recovery?.rebroadcastIfAbsent ? this.exportPendingState() : null;
     let absent = 0;
     try {
       while (this.current(record)) {
-        const { receipt, tx, missing } = await this.lookup(record);
+        if (Date.now() >= deadline) return elapsed();
+        const { receipt, tx, missing } = await this.lookup(record, deadline);
         if (!this.current(record)) break;
         if (receipt && tx && tx.blockHash) return this.verify(record, receipt, tx);
         if (!missing) replay = null;
@@ -351,35 +366,34 @@ export class RecoverableTxMachine {
           // The original submission may still execute. Never sign again or unlock on a retry error.
           this.stageBroadcast({ ...replay, record: { ...record, txState: 'BROADCASTING' } });
           if (!this.current(record)) break;
-          const reply = await this.rpc('eth_sendRawTransaction', [replay.raw]);
+          const reply = await this.rpc('eth_sendRawTransaction', [replay.raw], deadline);
           if (!sameHex(reply, record.precomputedHash)) return unknown(record, 'Unverified rebroadcast response.');
           replay = null;
           continue;
         }
         absent = missing ? absent + 1 : 0;
-        const remaining = deadline - Date.now();
-        if (remaining <= 0) {
-          // A missing hash alone is inconclusive. Require repeated misses after rotation
-          // and a finalized nonce that excludes later inclusion of this submission.
-          const nonce = this.pending?.nonce;
-          if (recovery && absent >= 2 && nonce !== undefined) {
-            const finalized = quantity(await this.rpc('eth_getTransactionCount', [record.fromAddress, 'finalized']));
-            if (this.current(record) && finalized > BigInt(nonce)) {
-              // Our own transaction may have advanced the nonce after the previous poll.
-              const last = await this.lookup(record);
-              if (!this.current(record)) break;
-              if (last.receipt && last.tx) return this.verify(record, last.receipt, last.tx);
-              if (last.missing) {
-                return { ...record, txState: 'FAILED', recoveryNote: 'Finalized nonce consumed without this hash' };
-              }
+        // Use the last poll interval for the finalized nonce and hash recheck.
+        // A missing hash alone is inconclusive, even after rotation.
+        const nonce = this.pending?.nonce;
+        if (recovery && absent >= 2 && nonce !== undefined && deadline - Date.now() <= this.pollMs) {
+          const finalized = quantity(await this.rpc('eth_getTransactionCount', [record.fromAddress, 'finalized'], deadline));
+          if (this.current(record) && finalized > BigInt(nonce)) {
+            // Our own transaction may have advanced the nonce after the previous poll.
+            const last = await this.lookup(record, deadline);
+            if (!this.current(record)) break;
+            if (last.receipt && last.tx) return this.verify(record, last.receipt, last.tx);
+            if (last.missing) {
+              return { ...record, txState: 'FAILED', recoveryNote: 'Finalized nonce consumed without this hash' };
             }
           }
-          return unknown(record, 'Confirmation window elapsed without a verified receipt.');
         }
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) return elapsed();
         await new Promise((resolve) => setTimeout(resolve, Math.min(this.pollMs, remaining)));
       }
       return unknown(record, 'Session changed during confirmation.');
     } catch {
+      if (Date.now() >= deadline) return elapsed();
       return unknown(record, 'Could not verify transaction evidence. Recover by hash.');
     }
   }

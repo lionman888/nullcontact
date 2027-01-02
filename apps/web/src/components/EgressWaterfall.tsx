@@ -1,4 +1,5 @@
 import type { RequestVerdict } from '@nullcontact/shared';
+import { operatorRedactor } from '../engine/redact.js';
 import type { Messages } from '../i18n/messages.js';
 import type { ConsoleSnapshot, UiFlowEvent } from '../types.js';
 
@@ -37,6 +38,7 @@ interface EgressWaterfallProps {
 }
 
 export function EgressWaterfall({ snap, t, nowMs, onFilter, onSelect }: EgressWaterfallProps) {
+  const mask = operatorRedactor(snap);
   const visible = snap.events
     .filter((e) => snap.filter === 'ALL' || e.verdict === snap.filter)
     .slice()
@@ -46,12 +48,12 @@ export function EgressWaterfall({ snap, t, nowMs, onFilter, onSelect }: EgressWa
   const rpcHost = new URL(snap.rpcUrl).host;
 
   const plannedRows: Array<{ channel: string; target: string; detail: string }> = [
-    { channel: 'Clearnet', target: 'validator.nymtech.net + wss://', detail: t.plan1Detail },
-    { channel: 'Via Nym', target: 'GET /echo', detail: `${honeypotHost} (${t.plan2Detail})` },
-    { channel: 'Via Nym', target: `ownerOf(${snap.agentId}), tokenURI(${snap.agentId})`, detail: `${rpcHost} (${t.plan3Detail})` },
-    { channel: 'Via Nym', target: 'GET /agent-card.json', detail: `${honeypotHost} (${t.plan4Detail})` },
-    { channel: 'Via Nym', target: 'POST /a2a', detail: `${honeypotHost} (${t.plan5Detail})` },
-    { channel: 'Never sent', target: 'IMG /pixel.png', detail: t.plan6Detail },
+    { channel: t.clearnet, target: 'validator.nymtech.net + wss://', detail: t.plan1Detail },
+    { channel: t.viaNym, target: 'GET /echo', detail: `${honeypotHost} (${t.plan2Detail})` },
+    { channel: t.viaNym, target: `ownerOf(${snap.agentId}), tokenURI(${snap.agentId})`, detail: `${rpcHost} (${t.plan3Detail})` },
+    { channel: t.viaNym, target: 'GET /agent-card.json', detail: `${honeypotHost} (${t.plan4Detail})` },
+    { channel: t.viaNym, target: 'POST /a2a', detail: `${honeypotHost} (${t.plan5Detail})` },
+    { channel: t.neverSent, target: 'IMG /pixel.png', detail: t.plan6Detail },
   ];
 
   return (
@@ -64,7 +66,7 @@ export function EgressWaterfall({ snap, t, nowMs, onFilter, onSelect }: EgressWa
         <span className="prov-sep" aria-hidden="true">/</span>
         <span className="prov">{t.policyIntercept}</span>
         <div className="spacer" />
-        <div className="chips" role="group" aria-label="Filter by verdict">
+        <div className="chips" role="group" aria-label={t.filterLabel}>
           {VERDICTS.map((v) => {
             const count = v === 'ALL'
               ? snap.events.length
@@ -76,7 +78,7 @@ export function EgressWaterfall({ snap, t, nowMs, onFilter, onSelect }: EgressWa
                 aria-pressed={snap.filter === v}
                 onClick={() => onFilter(v)}
               >
-                {v === 'ALL' ? 'All' : v}
+                {v === 'ALL' ? t.all : v}
                 <span>{count}</span>
               </button>
             );
@@ -86,7 +88,7 @@ export function EgressWaterfall({ snap, t, nowMs, onFilter, onSelect }: EgressWa
 
       <div className="flow-wrap scrolls">
         {snap.events.length === 0 ? (
-          <div className="plan-wrap" aria-label="Planned egress route">
+          <div className="plan-wrap" aria-label={t.plannedRoute}>
             <p className="plan-caption">{t.plannedCaption}</p>
             <ul className="plan-list">
               {plannedRows.map((row) => (
@@ -121,10 +123,12 @@ export function EgressWaterfall({ snap, t, nowMs, onFilter, onSelect }: EgressWa
               id="flows"
               role="listbox"
               tabIndex={0}
-              aria-label="Egress events, newest first"
+              aria-label={t.eventsLabel}
             >
               {visible.map((e) => {
-                const sent = e.verdict !== 'BLOCKED';
+                const redirect = e.statusCode !== null && e.statusCode >= 300 && e.statusCode < 400;
+                const denied = e.verdict === 'BLOCKED' && (e.bytesOut > 0 || redirect);
+                const sent = e.verdict !== 'BLOCKED' || denied;
                 const latency = e.pending ? Math.max(0, nowMs - e.timestampMs) : (e.latencyMs ?? 0);
                 const width = Math.min(100, (latency / LATENCY_MAX) * 100);
                 const cell = formatRequestCell(e);
@@ -139,11 +143,11 @@ export function EgressWaterfall({ snap, t, nowMs, onFilter, onSelect }: EgressWa
                     onClick={() => onSelect(e.id)}
                   >
                     <span className="dim">{clockSec(e.timestampMs)}</span>
-                    <span>{e.sessionId ? `#${e.sessionId}` : 'dir'}</span>
+                    <span>{e.sessionId ? `#${e.sessionId}` : t.direct}</span>
                     <span className="dim">{e.flowStage}</span>
-                    <span className="req" title={`${e.method} ${e.host}${e.path}`}>
-                      <span className="req-primary">{cell.primary}</span>
-                      <span className="req-host">{cell.host}</span>
+                    <span className="req" title={mask(`${e.method} ${e.host}${e.path}`)}>
+                      <span className="req-primary">{denied ? t.redirectDenied : mask(cell.primary)}</span>
+                      <span className="req-host">{mask(denied ? cell.primary : cell.host)}</span>
                     </span>
                     <span><span className={'badge ' + e.verdict}>{e.verdict}</span></span>
                     <span className="lat">
@@ -155,11 +159,7 @@ export function EgressWaterfall({ snap, t, nowMs, onFilter, onSelect }: EgressWa
                         ) : null}
                       </span>
                       <span className="r ms">
-                        {e.pending
-                          ? formatLatency(latency)
-                          : sent
-                            ? formatLatency(e.latencyMs ?? 0)
-                            : 'not sent'}
+                        {!sent ? t.notSent : e.pending || e.latencyMs !== null ? formatLatency(latency) : '--'}
                       </span>
                     </span>
                     <span className="r dim">
@@ -171,7 +171,7 @@ export function EgressWaterfall({ snap, t, nowMs, onFilter, onSelect }: EgressWa
             </div>
 
             {visible.length === 0 && (
-              <p className="empty">No requests with this verdict yet.</p>
+              <p className="empty">{t.noneWithVerdict}</p>
             )}
           </>
         )}

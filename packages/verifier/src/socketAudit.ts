@@ -11,7 +11,8 @@ const directories = [
 ];
 
 export const auditLimitations =
-  'Node net.Socket.connect and tls.connect observe attempts, sometimes twice per link. ' +
+  'SocketAudit uses in-process Node TCP/TLS socket observation (net.Socket.prototype.connect / tls.connect). ' +
+  'These hooks may count a link twice. ' +
   'They cannot see pre-existing sockets, OS DNS, UDP, native addons, captured function references, ' +
   'or uninstrumented threads and child processes. Gateway host and WSS port are checked ' +
   'against the SDK directory response or operator pins. At least one gateway must connect. ' +

@@ -68,7 +68,7 @@
   --routed: #10B981;
   --routed-fill: rgba(16, 185, 129, 0.12);
   --routed-line: rgba(16, 185, 129, 0.28);
-  --blocked: #EF4444;
+  --blocked: #F87171;
   --blocked-fill: rgba(239, 68, 68, 0.12);
   --blocked-line: rgba(239, 68, 68, 0.28);
   --clearnet: #F59E0B;
@@ -211,7 +211,7 @@ kbd {
 /* ---------- Collapsible Quick Guide Drawer ---------- */
 .guide-shell { padding: var(--gap) var(--gutter) 0; }
 
-/* ---------- Plain-Language 3-Second Product Overview ---------- */
+/* ---------- Product overview ---------- */
 .overview {
   display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   gap: 0; overflow: hidden;
@@ -254,11 +254,11 @@ kbd {
 
 .tunnel { margin-left: auto; display: flex; align-items: center; flex: none; }
 .tunnel-idle { display: inline-flex; align-items: center; gap: 10px; font-size: 12px; color: var(--ink-2); }
-.tunnel > div { padding: 0 10px; border-left: 1px solid var(--line); white-space: nowrap; }
+.tunnel > div { flex: none; max-width: 100%; padding: 0 10px; border-left: 1px solid var(--line); white-space: nowrap; }
 .tunnel > div:first-child { border-left: 0; padding-left: 0; }
 .tunnel > div:last-child { padding-right: 0; }
 .tunnel dt { font-size: 11px; line-height: 14px; color: var(--ink-3); }
-.tunnel dd { font: 500 12px/15px var(--mono); }
+.tunnel dd { font: 500 12px/15px var(--mono); white-space: normal; overflow-wrap: anywhere; }
 .phase { min-width: 72px; justify-content: center; }
 
 /* ---------- Console frame ---------- */
@@ -279,9 +279,9 @@ main { flex: 1; }
 .pane + .pane { border-left: 1px solid var(--line); }
 .pane-id { display: flex; flex-direction: column; align-items: flex-start; }
 .pane-id h3 { font-size: 12px; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
-.seen-ip { font: 600 22px/28px var(--mono); letter-spacing: -0.03em; margin-top: 4px; white-space: nowrap; }
+.seen-ip { font: 600 22px/28px var(--mono); letter-spacing: -0.03em; margin-top: 4px; max-width: 100%; overflow-wrap: anywhere; }
 .seen-ip.idle { font: 500 14px/24px var(--sans); letter-spacing: 0; color: var(--ink-2); margin-top: 6px; }
-.seen-as { font: 400 11px/16px var(--sans); color: var(--ink-3); margin-top: 2px; }
+.seen-as { font: 400 11px/16px var(--sans); color: var(--ink-3); margin-top: 2px; overflow-wrap: anywhere; }
 .seen-ua { font: 400 11px/15px var(--mono); color: var(--ink-3); margin-top: 5px; overflow-wrap: anywhere; }
 .pane-name { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; }
 
@@ -323,7 +323,7 @@ button.entry[aria-pressed="true"] { background: var(--surface-3); box-shadow: in
 .step button:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
 .step p { margin-top: 3px; font-size: 12px; line-height: 16px; color: var(--ink-2); }
 .step-foot { margin-top: auto; padding-top: 8px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.step-state { font: 400 11px/15px var(--mono); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step-state { font: 400 11px/15px var(--mono); color: var(--ink-3); }
 .step.running .step-state { color: var(--ink-1); }
 .rail.busy .step:not(.running) { opacity: 0.5; }
 .toggle { position: relative; z-index: 1; display: flex; align-items: center; gap: 7px; margin-top: 6px; cursor: pointer; font-size: 11px; line-height: 14px; color: var(--ink-2); white-space: nowrap; }
@@ -477,6 +477,7 @@ button.entry[aria-pressed="true"] { background: var(--surface-3); box-shadow: in
   display: flex; align-items: center; gap: 8px; padding: 9px 13px;
   background: var(--surface-3); border: 1px solid var(--line-strong); border-radius: var(--radius);
   font-size: 12px; opacity: 0; visibility: hidden; transition: opacity 140ms, visibility 140ms;
+  max-width: calc(100% - 2 * var(--gutter)); overflow-wrap: anywhere;
 }
 .toast.show { opacity: 1; visibility: visible; }
 
@@ -500,6 +501,7 @@ button.entry[aria-pressed="true"] { background: var(--surface-3); box-shadow: in
 .kpis p { font-size: 11px; color: var(--ink-3); margin-top: 2px; }
 .kpis dd { font: 600 22px/30px var(--mono); letter-spacing: -0.03em; margin-top: 3px; }
 .meta { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 4px 18px; font: 400 11px/18px var(--mono); color: var(--ink-3); }
+.report .meta, .pair .big, .report code { overflow-wrap: anywhere; }
 .report section { margin-top: 38px; scroll-margin-top: 70px; }
 .report section h3 { font-size: 14px; line-height: 20px; font-weight: 600; }
 .report section > p { margin-top: 5px; color: var(--ink-2); max-width: 78ch; font-size: 12px; line-height: 19px; }
@@ -534,7 +536,7 @@ td.soft { color: var(--ink-2); }
 @media (max-width: 1380px) {
   .topbar { height: auto; flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; gap: 10px 16px; position: static; }
   .views { height: 28px; }
-  .tunnel { margin-left: 0; flex-wrap: wrap; row-gap: 8px; }
+  .tunnel { margin-left: 0; max-width: 100%; flex-wrap: wrap; row-gap: 8px; }
   .console { height: auto; }
   .flow-wrap { min-height: 300px; max-height: 420px; }
   .inspector { top: var(--gap); max-height: calc(100vh - 60px); align-self: start; }
@@ -552,6 +554,13 @@ td.soft { color: var(--ink-2); }
   .rep-actions, .rep-actions .toggle { justify-content: flex-start; }
 }
 @media (max-width: 760px) {
+  .overview, .guide-steps, .guide-cards { grid-template-columns: minmax(0, 1fr); }
+  .guide-head, .chips { flex-wrap: wrap; }
+  .guide-steps { order: 1; flex-basis: 100%; }
+  .ov-diagram, .guide-cards article + article { border-left: 0; border-top: 1px solid var(--line); }
+  .ins-tabs { overflow-x: auto; }
+  .ins-tabs button { flex: none; }
+  .outcome { flex: 1; white-space: normal; }
   .panel-head { height: auto; flex-wrap: wrap; padding: 9px 12px; }
   .pane { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .entry { grid-template-columns: 138px 40px 1fr; }

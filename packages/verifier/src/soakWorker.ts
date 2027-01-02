@@ -3,6 +3,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { type EgressFlowEvent } from '@nullcontact/shared';
 import { Erc8004Client, type NullContactTransport } from '@nullcontact/transport';
 import { describe, echoes, type LiveConfig } from './config.js';
+import { readSoakObserver } from './soakEvidence.js';
 import { hasVerifiedGateway, isIpAddress } from './socketAudit.js';
 import { withNym, type Evidence } from './window.js';
 
@@ -106,6 +107,7 @@ export interface SoakSession1Result {
 export interface ObserverSummary {
   fetchedOk: boolean;
   nymCount: number | null;
+  nymRequests: number | null;
   directCount: number | null;
   nymPixelHits: number | null;
   directPixelHits: number | null;
@@ -408,7 +410,7 @@ async function runSession1(job: SoakSession1Job): Promise<SoakSession1Result> {
         const response = await transport.guardedFetch(honeypot + '/a2a?runId=' + runId, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-NullContact-Mode': 'NYM_PROTECTED' },
-          body: JSON.stringify({ method: 'ping', agent: agentName, phase: 'post-idle-75s', runId }),
+          body: JSON.stringify({ method: 'ping', agent: agentName, phase: `post-idle-${idleSec}s`, runId }),
         }, { flowStage: 'INTERACT' });
         if (!response.ok) throw new Error('Post-idle A2A HTTP ' + response.status);
         const reply = (await response.json()) as { ok?: boolean };
@@ -470,9 +472,10 @@ async function runSession2(job: SoakSession2Job): Promise<SoakSession2Result> {
   let finalA2aOk = false;
   let finalA2aMs: number | null = null;
   let finalA2aError: string | null = null;
-  const observer: ObserverSummary = {
+  let observer: ObserverSummary = {
     fetchedOk: false,
     nymCount: null,
+    nymRequests: null,
     directCount: null,
     nymPixelHits: null,
     directPixelHits: null,
@@ -524,28 +527,7 @@ async function runSession2(job: SoakSession2Job): Promise<SoakSession2Result> {
           { flowStage: 'INSPECT' },
         );
         if (!response.ok) throw new Error('Observer HTTP ' + response.status);
-        const data = (await response.json()) as {
-          observations?: Array<{ endpoint?: string; observedIp?: string }>;
-          summary?: {
-            nymCount?: number;
-            directCount?: number;
-            nymPixelHits?: number;
-            directPixelHits?: number;
-          };
-        };
-        observer.fetchedOk = true;
-        observer.nymCount = data.summary?.nymCount ?? 0;
-        observer.directCount = data.summary?.directCount ?? 0;
-        observer.nymPixelHits = data.summary?.nymPixelHits ?? 0;
-        observer.directPixelHits = data.summary?.directPixelHits ?? 0;
-        const ips = new Set<string>();
-        const counts: Record<string, number> = {};
-        for (const row of data.observations ?? []) {
-          if (typeof row.observedIp === 'string') ips.add(row.observedIp);
-          if (typeof row.endpoint === 'string') counts[row.endpoint] = (counts[row.endpoint] ?? 0) + 1;
-        }
-        observer.distinctObservedIpsRedacted = [...ips];
-        observer.endpointCounts = counts;
+        observer = readSoakObserver(await response.json());
       } catch (error) {
         observer.error = describe(error);
       }

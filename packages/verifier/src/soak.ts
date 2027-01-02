@@ -14,6 +14,7 @@ import { EgressPolicy } from '@nullcontact/transport';
 import { isAddress } from 'viem';
 import { describe, echoes, publicJson, sdkVersions, type LiveConfig } from './config.js';
 import { directBaseline } from './directBaseline.js';
+import { verifySoakEvidence } from './soakEvidence.js';
 import { isIpAddress } from './socketAudit.js';
 import type {
   SoakSession1Job,
@@ -189,8 +190,10 @@ async function main(): Promise<number> {
     fpSalt,
   }, (idleSec + 360) * 1000);
 
+  const burstAttempted = session1.burstCycles.length;
+  const burstOk = session1.burstCycles.filter(c => c.ok).length;
   process.stderr.write(
-    `[soak:${agentName}] Session #1 done (boot=${session1.bootstrapOk}, burst=${session1.burstCycles.filter(c => c.ok).length}/${cycles}, idleSurvived=${session1.idleSoak.survivedSameSession}, sockets=${session1.socketAudit.totalAttempts}, unexpected=${session1.socketAudit.unexpectedClearnetCount}).\n`,
+    `[soak:${agentName}] Session #1 done (boot=${session1.bootstrapOk}, burst=${burstOk}/${burstAttempted}, idleSurvived=${session1.idleSoak.survivedSameSession}, sockets=${session1.socketAudit.totalAttempts}, unexpected=${session1.socketAudit.unexpectedClearnetCount}).\n`,
   );
 
   process.stderr.write(`[soak:${agentName}] steps 6b-7 Session #2 isolate (rotation + observer)...\n`);
@@ -211,13 +214,9 @@ async function main(): Promise<number> {
   const unexpectedClearnetCount = session1.socketAudit.unexpectedClearnetCount + session2.socketAudit.unexpectedClearnetCount;
   const allAuditsPassed = session1.socketAudit.auditPassed && session2.socketAudit.auditPassed;
 
-  const burstOk = session1.burstCycles.filter(c => c.ok).length;
   const bypassesPassed = session1.bypasses.filter(b => b.passed).length;
   const downProbePassed = session1.tunnelKill.downProbe?.passed === true;
-  const rotationSucceeded = downProbePassed && session2.bootstrapOk && session2.echo.differentFromDirect && session2.finalA2aOk;
-  const zeroPixelVerified = session2.observer.fetchedOk
-    && session2.observer.nymPixelHits === 0
-    && session2.observer.directPixelHits === 0;
+  const { rotationSucceeded, zeroPixelVerified } = verifySoakEvidence(downProbePassed, session2);
 
   const overallPassed = session1.bootstrapOk
     && session1.echo.dualEchoAgreed
@@ -256,18 +255,19 @@ async function main(): Promise<number> {
     session1,
     session2,
     totals: {
-      burstCyclesAttempted: cycles,
+      burstCyclesRequested: cycles,
+      burstCyclesAttempted: burstAttempted,
       burstCyclesSucceeded: burstOk,
       bypassesPassed,
       bypassesTotal: session1.bypasses.length,
-      idle75sSurvived: session1.idleSoak.survivedSameSession,
+      [`idle${idleSec}sSurvived`]: session1.idleSoak.survivedSameSession,
       tunnelKillDownBlocked: downProbePassed,
       session2RotationSucceeded: rotationSucceeded,
       distinctExitFingerprints: [...new Set([
         session1.echo.exitIpFingerprint,
         session2.echo.exitIpFingerprint,
       ].filter((value): value is string => value !== null))],
-      observerNymRequests: session2.observer.nymCount,
+      observerNymRequests: session2.observer.nymRequests,
       observerNymPixelHits: session2.observer.nymPixelHits,
       zeroPixelVerified,
       totalSocketAttempts,

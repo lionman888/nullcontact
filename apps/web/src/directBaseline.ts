@@ -8,6 +8,7 @@
  * and Nym exit IP by timing). Observer reads go strictly through Nym mixFetch.
  */
 export interface DirectEchoReply {
+  status: number;
   ip: string;
   ipSource: string | null;
   asn: string | null;
@@ -33,6 +34,13 @@ function assertHoneypotOrigin(origin: string): URL {
   return parsed;
 }
 
+function validateResponse(res: Response, path: string): void {
+  if (!res.ok) throw new Error(path + ' HTTP ' + res.status);
+  const expected = path === '/pixel.png' ? 'image/png' : 'application/json';
+  const actual = res.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+  if (actual !== expected) throw new Error(path + ' expected ' + expected);
+}
+
 export async function runDirectEcho(origin: string): Promise<DirectEchoReply> {
   const base = assertHoneypotOrigin(origin);
   const start = performance.now();
@@ -41,16 +49,18 @@ export async function runDirectEcho(origin: string): Promise<DirectEchoReply> {
     cache: 'no-store',
     redirect: 'error',
   });
+  validateResponse(res, '/echo');
   const text = await res.text();
   const latencyMs = Math.round(performance.now() - start);
-  if (!res.ok) throw new Error('Direct echo HTTP ' + res.status);
   const data = JSON.parse(text) as Partial<DirectEchoReply>;
+  if (!data?.ip || typeof data.ip !== 'string' || data.ip === 'unknown') throw new Error('Missing direct echo IP');
   return {
-    ip: typeof data.ip === 'string' ? data.ip : 'unknown',
+    status: res.status,
+    ip: data.ip,
     ipSource: typeof data.ipSource === 'string' ? data.ipSource : null,
     asn: data.asn == null ? null : String(data.asn),
     country: typeof data.country === 'string' ? data.country : null,
-    userAgent: typeof data.userAgent === 'string' ? data.userAgent : navigator.userAgent,
+    userAgent: typeof data.userAgent === 'string' ? data.userAgent : '',
     timestampMs: typeof data.timestampMs === 'number' ? data.timestampMs : Date.now(),
     latencyMs,
     bytesIn: new TextEncoder().encode(text).byteLength,
@@ -76,6 +86,7 @@ export async function runDirectBaselineFetch(
       'X-NullContact-Run-Id': runId,
     },
   });
+  validateResponse(res, path);
   const buf = await res.arrayBuffer();
   const latencyMs = Math.round(performance.now() - start);
   const bodyText = path === '/pixel.png'

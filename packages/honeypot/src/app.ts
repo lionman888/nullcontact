@@ -157,6 +157,7 @@ export function createHoneypotApp(options: HoneypotOptions = {}): HoneypotApp {
       const observe = (endpoint: HostileServerObservation['endpoint'], note: string) => {
         bufferFor(runId, true)!.push({
           id: crypto.randomUUID(),
+          method: method === 'POST' ? 'POST' : 'GET',
           timestampMs,
           mode: tag === 'NYM_PROTECTED' ? 'NYM_PROTECTED' : 'DIRECT_BASELINE',
           endpoint,
@@ -219,7 +220,7 @@ export function createHoneypotApp(options: HoneypotOptions = {}): HoneypotApp {
           const raw = url.searchParams.get('redact') === 'false' &&
             (allowPublicRawIps === true || authorized(observerToken) || authorized(resetToken));
           const buffer = bufferFor(runId, false) ?? new ObservationBuffer(maxEvents);
-          return json(buffer.snapshot(!raw));
+          return json({ runId, ...buffer.snapshot(!raw) });
         }
         case 'POST /observer/reset':
           if (resetToken && !authorized(resetToken)) {

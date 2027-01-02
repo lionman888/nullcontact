@@ -17,7 +17,7 @@ const disclosures = [
   'BLOCKED redirects retain the initial body byte count. No follow-up is sent. Byte counts exclude framing.',
   'The 30s keepalive checks liveness (#7558). The request line, headers, body and 512 bytes of headroom must total under 8192 bytes (#7569).',
   'Fresh isolates avoid one-shot WASM reuse (#7548). CLI exit and explicit DoH settings address #7570.',
-  'No funds move. A configured HTTPS honeypot is independent of the optional registry checks.',
+  'The routing benchmark sends no transactions. A configured HTTPS honeypot is independent of the optional registry checks.',
 ];
 const measurementNotes = [
   'Cold includes client connection setup and Nym bootstrap. OS DNS and upstream caches may persist. Warm means primed client, not guaranteed TCP reuse.',
@@ -149,7 +149,8 @@ export function renderMarkdown(report: RoutingReport) {
     '## Live gate', '',
     'BSC Testnet ' + report.gate.chainId + ', block ' + report.gate.blockNumber +
       ', ' + (report.gate.registry ? 'registry ' + report.gate.registry.address : 'registry omitted') + '.',
-    'Protected TCP/TLS observations ' + report.audit.attempts + ', unexpected ' + report.audit.unexpected + '.',
+    'Protected TCP/TLS observations ' + report.audit.attempts + ', ' + report.audit.unexpected +
+      ' unexpected clearnet socket observations.',
     'Live requests and policy events ' + report.totalRequests + ', routed ' + report.routedCount + '.',
     'Echo comparisons used full IP addresses before any masking.', '',
     '| Service | Direct | Nym | Different |', '| --- | --- | --- | --- |',

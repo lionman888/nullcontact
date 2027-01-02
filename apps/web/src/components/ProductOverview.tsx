@@ -17,7 +17,7 @@ export function ProductOverview({
   onDismiss,
 }: ProductOverviewProps) {
   return (
-    <section className="panel overview" aria-label="Product overview">
+    <section className="panel overview" aria-label={t.ovOverview}>
       <div className="ov-copy">
         <div className="ov-eyebrow">{t.ovEyebrow}</div>
         <h2 className="ov-title">{t.ovTitle}</h2>
@@ -49,10 +49,10 @@ export function ProductOverview({
         </div>
       </div>
 
-      <div className="ov-diagram" aria-label="Direct vs Nym routing comparison">
+      <div className="ov-diagram" aria-label={t.ovComparison}>
         <div className="ov-lane bad">
           <div className="ov-lane-top">
-            <span className="badge CLEARNET">EXPOSED</span>
+            <span className="badge CLEARNET">{t.ovExposed}</span>
             <span className="ov-lane-label">{t.ovBadLabel}</span>
           </div>
           <div className="ov-lane-flow mono">{t.ovBadPath}</div>
@@ -60,7 +60,7 @@ export function ProductOverview({
         </div>
         <div className="ov-lane good">
           <div className="ov-lane-top">
-            <span className="badge ROUTED">PROTECTED</span>
+            <span className="badge ROUTED">{t.ovProtected}</span>
             <span className="ov-lane-label">{t.ovGoodLabel}</span>
           </div>
           <div className="ov-lane-flow mono">{t.ovGoodPath}</div>

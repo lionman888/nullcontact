@@ -8,6 +8,48 @@ import { fixture, origin } from './fixture.js';
 afterEach(() => vi.useRealTimers());
 
 describe('reloadable Nym sessions', () => {
+  it.each(['setup', 'state'])('times out a stalled bootstrap %s and ignores late completion', async step => {
+    vi.useFakeTimers();
+    const stalled = Promise.withResolvers<void>();
+    const disconnect = vi.fn(async () => {});
+    let attempts = 0;
+    const { transport } = fixture({
+      async setupMixTunnel() {
+        if (++attempts === 1 && step === 'setup') await stalled.promise;
+      },
+      async getTunnelState() {
+        if (attempts === 1 && step === 'state') await stalled.promise;
+        return { state: 'ready' };
+      },
+      disconnectMixTunnel: disconnect,
+    }, step === 'setup' ? {} : { bootstrapTimeoutMs: 25 });
+    const timeout = step === 'setup' ? 60_000 : 25;
+    const failed = expect(transport.bootstrap()).rejects.toMatchObject({ name: 'TimeoutError' });
+    await vi.advanceTimersByTimeAsync(timeout - 1);
+    expect(transport.status.phase).toBe('BOOTSTRAPPING');
+    await vi.advanceTimersByTimeAsync(1);
+    await failed;
+    expect(transport.status.phase).toBe('FAILED');
+    expect(disconnect).toHaveBeenCalledOnce();
+    await expect(transport.guardedFetch(origin)).rejects.toThrow(TunnelNotReadyError);
+    await transport.bootstrap();
+    stalled.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(transport.status).toMatchObject({ phase: 'READY', sessionId: 2 });
+    await transport.killTunnel();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('cancels a pending setup immediately on kill and clears its deadline', async () => {
+    vi.useFakeTimers();
+    const { transport } = fixture({ setupMixTunnel: () => new Promise<void>(() => {}) });
+    const stopped = expect(transport.bootstrap()).rejects.toThrow(StaleSessionError);
+    await vi.advanceTimersByTimeAsync(0);
+    await transport.killTunnel();
+    await stopped;
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('starts at zero, probes every 30s for liveness, and never carries timers across rotation (#7558)', async () => {
     vi.useFakeTimers();
     const { transport, calls, events } = fixture({}, { keepaliveUrl: origin + '/health' });
@@ -257,6 +299,31 @@ describe('reloadable Nym sessions', () => {
 });
 
 describe('guarded primitives', () => {
+  it.each(['kill', 'rotate', 'peer'])('delivers one terminal WSS close on %s', async reason => {
+    const peer = Object.assign(new EventTarget(), {
+      url: 'wss://card.example/', protocols: [], readyState: 1 as const,
+      async opened() {}, async send() {}, async close() {},
+    });
+    const { transport } = fixture({ createWebSocket: () => peer });
+    await transport.bootstrap();
+    const channel = await transport.guardedWebSocket(peer.url);
+    const close = vi.fn(() => channel.readyState);
+    const message = vi.fn();
+    channel.addEventListener('close', close);
+    channel.addEventListener('message', message);
+    peer.dispatchEvent(new MessageEvent('message', { data: 'first' }));
+    if (reason === 'peer') peer.dispatchEvent(new Event('close'));
+    if (reason === 'rotate') await transport.rotateSession('fresh backend');
+    else await transport.killTunnel();
+    expect(close).toHaveBeenCalledOnce();
+    expect(close).toHaveReturnedWith(3);
+    peer.dispatchEvent(new MessageEvent('message', { data: 'late' }));
+    peer.dispatchEvent(new Event('close'));
+    expect(message).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+    await transport.killTunnel();
+  });
+
   it('enforces the RPC deadline even when the backend ignores abort and does not retry', async () => {
     vi.useFakeTimers();
     const pending = Promise.withResolvers<Response>();

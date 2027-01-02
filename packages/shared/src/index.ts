@@ -47,6 +47,7 @@ export interface EgressFlowEvent {
 }
 
 export interface HostileServerObservation {
+  method?: 'GET' | 'POST';
   id: string;
   timestampMs: number;
   mode: 'DIRECT_BASELINE' | 'NYM_PROTECTED';

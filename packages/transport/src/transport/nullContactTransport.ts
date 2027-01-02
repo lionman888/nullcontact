@@ -366,20 +366,36 @@ export class NullContactTransport {
   }
 
   private bindSocket(socket: NymSocket, opened: Flow, url: string, meta: FlowMeta): NymSocket {
+    this.sessions.assertReady(opened.sessionId);
     const events = new EventTarget();
-    for (const name of ['message', 'error', 'close']) {
-      socket.addEventListener(name, event => {
-        if (this.status.sessionId !== opened.sessionId || this.status.phase !== 'READY') return;
-        events.dispatchEvent(name === 'message'
-          ? new MessageEvent(name, { data: (event as MessageEvent).data }) : new Event(name));
-      });
-    }
+    const lifetime = this.sessions.sessionSignal;
+    let closed = false;
+    const forward = (event: Event) => {
+      if (closed || this.status.sessionId !== opened.sessionId || this.status.phase !== 'READY') return;
+      events.dispatchEvent(event.type === 'message'
+        ? new MessageEvent('message', { data: (event as MessageEvent).data }) : new Event('error'));
+    };
+    // A retiring worker can disappear without delivering its own close event.
+    const finish = () => {
+      if (closed) return;
+      closed = true;
+      lifetime.removeEventListener('abort', finish);
+      socket.removeEventListener('message', forward);
+      socket.removeEventListener('error', forward);
+      socket.removeEventListener('close', finish);
+      events.dispatchEvent(new Event('close'));
+    };
+    socket.addEventListener('message', forward);
+    socket.addEventListener('error', forward);
+    socket.addEventListener('close', finish);
+    lifetime.addEventListener('abort', finish, { once: true });
     return {
-      url, protocols: [...socket.protocols], get readyState() { return socket.readyState; },
+      url, protocols: [...socket.protocols], get readyState() { return closed ? 3 : socket.readyState; },
       addEventListener: events.addEventListener.bind(events),
       removeEventListener: events.removeEventListener.bind(events),
       opened: () => socket.opened(),
       close: async (code, reason) => {
+        if (closed) return;
         if (encoder.encode(reason).length > 123) throw new EgressPolicyError('WSS close reason exceeds 123 bytes');
         await socket.close(code, reason);
       },
@@ -390,6 +406,7 @@ export class NullContactTransport {
           const size = typeof frame === 'string' ? encoder.encode(frame).length : frame.byteLength;
           this.policy.assertPayload(size);
           return async (_backend, dispatch) => {
+            if (closed) throw new Error('Socket closed');
             dispatch();
             event.bytesOut = size;
             await socket.send(frame);

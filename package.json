@@ -15,7 +15,7 @@
     "build": "npm run build --workspace=@nullcontact/shared && npm run build --workspace=@nullcontact/transport && npm run build --workspace=@nullcontact/honeypot && npm run build --workspace=@nullcontact/verifier && npm run build --workspace=@nullcontact/web",
     "build:web": "npm run build --workspace=@nullcontact/web",
     "dev:web": "npm run dev --workspace=@nullcontact/web",
-    "typecheck": "tsc -b && tsc -p tsconfig.tests.json",
+    "typecheck": "tsc -b && tsc -p tsconfig.tests.json && npm run typecheck --workspace=@nullcontact/web",
     "test": "tsc -b && vitest run",
     "lint": "eslint . --max-warnings 0",
     "smoke": "tsc -b && node packages/verifier/dist/smoke.js",

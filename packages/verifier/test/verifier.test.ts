@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer, Socket } from 'node:net';
 import { join } from 'node:path';
 import tls from 'node:tls';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flows, profiles, type BenchmarkWindow } from '../src/benchmark.js';
 import { echoes, publicJson, readConfig, sdkVersions } from '../src/config.js';
 import { localChecks, type GateResult } from '../src/gate.js';
@@ -12,6 +12,7 @@ import {
   type ReportEvidence,
 } from '../src/routingReport.js';
 import { SocketAudit, type SocketObservation } from '../src/socketAudit.js';
+import { readSoakObserver, verifySoakEvidence } from '../src/soakEvidence.js';
 
 const socket: SocketObservation = {
   timestampMs: 1, transport: 'TLS', host: 'gateway.example', servername: 'gateway.example',
@@ -102,6 +103,9 @@ describe('Report evidence', () => {
         directEchoIp: '203.0.x.x', nymEchoIp: '198.51.x.x', audit: { unexpected: 0 },
       });
       expect(md).toContain('203.0.x.x');
+      expect(md).toContain('[proof.json](proof.json)');
+      expect(md).toContain('0 unexpected clearnet socket observations');
+      expect(md).toContain('net.Socket.prototype.connect / tls.connect');
       evidence.gate.sockets = [{ ...socket, classification: 'UNEXPECTED_CLEARNET' }];
       expect(await writeReport(directory, evidence)).toBe('FAILED');
       const failure = JSON.parse(await readFile(join(directory, 'proof.json'), 'utf8'));
@@ -128,8 +132,37 @@ describe('Report evidence', () => {
     expect(readConfig(['--samples', '3', '--no-redact-ip', '--agent-id', '9'], {}))
       .toMatchObject({ samples: 3, redact: false, config: { agentId: '9' } });
     expect(() => readConfig(['--samples', '0'], {})).toThrow();
+    expect(readConfig(['--samples', '200'], {})).toMatchObject({ samples: 200 });
+    expect(() => readConfig(['--samples', '201'], {})).toThrow(/sample count/);
+    expect(() => readConfig(['--samples', '100000000'], {})).toThrow(/sample count/);
     expect(() => readConfig(['--honeypot-url', 'https://127.0.0.1'], {})).toThrow();
     expect(() => readConfig([], { BSC_TESTNET_RPC_URL: 'http://outside.example' })).toThrow();
+  });
+
+  it('passes smoke CLI targets to the gate and redacts both JSON and table by default', async () => {
+    const registry = '0x8004A818BFB912233c491871b3d84c89A494BD9e';
+    const honeypot = 'https://honeypot.example';
+    const isolated = vi.fn().mockResolvedValue(fixture().gate);
+    const exit = vi.fn();
+    let output = '';
+    vi.doMock('../src/jobs.js', () => ({ isolated }));
+    vi.stubGlobal('process', {
+      env: {}, exit,
+      argv: ['node', 'smoke.js', '--registry', registry, '--agent-id', '3535', '--honeypot-url', honeypot],
+      stdout: { write(text: string, done: () => void) { output += text; done(); } },
+    });
+    try {
+      await import('../src/smoke.js');
+    } finally {
+      vi.unstubAllGlobals();
+      vi.doUnmock('../src/jobs.js');
+    }
+    expect(exit).toHaveBeenCalledWith(0);
+    expect(isolated).toHaveBeenCalledWith({
+      type: 'gate', config: expect.objectContaining({ registry, agentId: '3535', honeypot }),
+    });
+    expect(output).toContain('203.0.x.x / 198.51.x.x');
+    expect(output).not.toMatch(/203\.0\.113\.22|198\.51\.100\.42|192\.0\.2\.8|203\.0\.113\.123/);
   });
 
   it('keeps fixture requests separate from the live inventory', async () => {
@@ -168,6 +201,49 @@ describe('Report evidence', () => {
     const evidence = fixture();
     evidence.windows.find(window => window.profile === 'nymWarm')!.sockets = [directory];
     expect(() => buildRoutingReport(evidence)).toThrow(/audit/);
+  });
+});
+
+describe('Soak evidence', () => {
+  const card = { mode: 'NYM_PROTECTED', endpoint: '/agent-card.json', trackingPixelHit: false };
+  const session = {
+    bootstrapOk: true, finalA2aOk: true,
+    echo: {
+      dualEchoAgreed: true, differentFromDirect: true, differentFromSession1: true,
+      ipifyRedacted: '192.0.x.x', icanhazipRedacted: '192.0.x.x', exitIpRedacted: '192.0.x.x',
+      exitIpFingerprint: 'exit2', error: null,
+    },
+    observer: readSoakObserver({ observations: [card] }),
+  };
+
+  it('requires at least one protected request, even for a successful observer response', () => {
+    const empty = readSoakObserver({ observations: [] });
+    expect(empty).toMatchObject({ fetchedOk: true, nymRequests: 0 });
+    expect(verifySoakEvidence(true, { ...session, observer: empty }).zeroPixelVerified).toBe(false);
+    const direct = readSoakObserver({ observations: [{ ...card, mode: 'DIRECT_BASELINE' }] });
+    expect(verifySoakEvidence(true, { ...session, observer: direct }).zeroPixelVerified).toBe(false);
+    expect(verifySoakEvidence(true, session).zeroPixelVerified).toBe(true);
+    expect(verifySoakEvidence(true, {
+      ...session, observer: { ...session.observer, fetchedOk: false },
+    }).zeroPixelVerified).toBe(false);
+    expect(() => readSoakObserver({ observations: [], summary: { nymCount: 1 } })).toThrow(/summary/);
+  });
+
+  it.each(['NYM_PROTECTED', 'DIRECT_BASELINE'])('rejects a %s pixel hit', mode => {
+    const observer = readSoakObserver({
+      observations: [card, { mode, endpoint: '/pixel.png', trackingPixelHit: true }],
+    });
+    expect(verifySoakEvidence(true, { ...session, observer }).zeroPixelVerified).toBe(false);
+  });
+
+  it('requires dual echo agreement and an exit distinct from both prior exit and direct IP', () => {
+    expect(verifySoakEvidence(true, session).rotationSucceeded).toBe(true);
+    for (const key of ['dualEchoAgreed', 'differentFromSession1', 'differentFromDirect']) {
+      const echo = { ...session.echo, [key]: false };
+      expect(verifySoakEvidence(true, { ...session, echo }).rotationSucceeded).toBe(false);
+    }
+    expect(verifySoakEvidence(false, session).rotationSucceeded).toBe(false);
+    expect(verifySoakEvidence(true, { ...session, finalA2aOk: false }).rotationSucceeded).toBe(false);
   });
 });
 
